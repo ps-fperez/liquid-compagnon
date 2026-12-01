@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use lc_domain::transfer::{Endpoint, ExternalAccount, Schedule, Transfer};
-use lc_domain::{ExternalId, Label, Money, TransferId};
+use lc_domain::{ExternalId, Label, Money, ProjectId, TransferId};
 
 use crate::flows;
-use crate::ports::{AccountRepository, Clock, TransferRepository};
+use crate::ports::{AccountRepository, Clock, PlanningRepository, TransferRepository};
 use crate::{AppError, AppResult};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,11 +18,15 @@ pub struct TransferInput {
     pub received: Option<Money>,
     pub label: Option<String>,
     pub schedule: Schedule,
+    /// Projet que le virement fait avancer (fléchage).
+    pub project: Option<ProjectId>,
 }
 
 pub struct TransferUseCases {
     repo: Arc<dyn TransferRepository>,
     accounts: Arc<dyn AccountRepository>,
+    /// Projets : côtés de virement et fléchage.
+    planning: Arc<dyn PlanningRepository>,
     clock: Arc<dyn Clock>,
 }
 
@@ -30,11 +34,13 @@ impl TransferUseCases {
     pub fn new(
         repo: Arc<dyn TransferRepository>,
         accounts: Arc<dyn AccountRepository>,
+        planning: Arc<dyn PlanningRepository>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             repo,
             accounts,
+            planning,
             clock,
         }
     }
@@ -139,6 +145,9 @@ impl TransferUseCases {
     ) -> AppResult<TransferId> {
         self.require_endpoint(input.from)?;
         self.require_endpoint(input.to)?;
+        if let Some(project) = input.project {
+            self.require_project(project)?;
+        }
         let label = input
             .label
             .as_deref()
@@ -155,7 +164,8 @@ impl TransferUseCases {
             label,
             input.schedule,
             recorded_at,
-        )?;
+        )?
+        .with_project(input.project);
         self.repo.save_transfer(&transfer)?;
         Ok(transfer.id())
     }
@@ -174,6 +184,21 @@ impl TransferUseCases {
                     Err(AppError::UnavailableAccount)
                 }
             }
+            Endpoint::Project(id) => self.require_project(id),
+        }
+    }
+
+    /// Un projet visé (côté ou fléchage) existe et n'est pas archivé.
+    fn require_project(&self, id: ProjectId) -> AppResult<()> {
+        if self
+            .planning
+            .projects()?
+            .iter()
+            .any(|p| p.id() == id && !p.is_archived())
+        {
+            Ok(())
+        } else {
+            Err(AppError::NotFound("Projet"))
         }
     }
 }
@@ -233,6 +258,7 @@ mod tests {
                 received: None,
                 label: None,
                 schedule: once(&env),
+                project: None,
             })
             .unwrap();
         transfers
@@ -243,6 +269,7 @@ mod tests {
                 received: None,
                 label: Some("Vacances à deux".into()),
                 schedule: once(&env),
+                project: None,
             })
             .unwrap();
 
@@ -277,6 +304,7 @@ mod tests {
                     from: Month::of(today),
                     until: None,
                 },
+                project: None,
             })
             .unwrap();
         assert_eq!(
@@ -305,6 +333,7 @@ mod tests {
             received: None,
             label: None,
             schedule: once(&env),
+            project: None,
         };
         assert_eq!(
             transfers.create_transfer(input(Endpoint::Account(ldds))),
@@ -335,6 +364,7 @@ mod tests {
                 received: None,
                 label: None,
                 schedule: once(&env),
+                project: None,
             })
             .unwrap();
 
@@ -470,6 +500,7 @@ mod tests {
                 received: None,
                 label: None,
                 schedule: Schedule::Once { date: today },
+                project: None,
             })
             .unwrap();
         transfers
@@ -485,6 +516,7 @@ mod tests {
                     from_year: today.year() + 1,
                     until_year: None,
                 },
+                project: None,
             })
             .unwrap();
 
@@ -537,6 +569,7 @@ mod tests {
                     received: None,
                     label: None,
                     schedule: monthly,
+                    project: None,
                 })
                 .unwrap();
         }
@@ -549,6 +582,7 @@ mod tests {
                     date: None,
                     label: None,
                     account: None,
+                    project: None,
                 })
                 .unwrap();
         }

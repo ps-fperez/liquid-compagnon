@@ -54,6 +54,10 @@ define_id!(
     ExternalId,
     /// Identifiant d'un objectif d'épargne.
     GoalId,
+    /// Identifiant d'un projet (enveloppe).
+    ProjectId,
+    /// Identifiant d'une dépense prévue d'un projet.
+    PlannedId,
 );
 
 #[cfg(test)]

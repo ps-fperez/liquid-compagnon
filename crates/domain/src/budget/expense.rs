@@ -1,6 +1,6 @@
 use chrono::{DateTime, NaiveDate, Utc};
 
-use crate::{AccountId, CategoryId, DomainError, ExpenseId, Label, Money, Month};
+use crate::{AccountId, CategoryId, DomainError, ExpenseId, Label, Money, Month, ProjectId};
 
 /// Dépense ponctuelle, rattachée à une catégorie et à une date.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +14,8 @@ pub struct Expense {
     account: Option<AccountId>,
     /// Instant de la saisie (absent pour les dépenses antérieures à son introduction).
     recorded_at: Option<DateTime<Utc>>,
+    /// Projet que la dépense fait avancer (fléchage), le cas échéant.
+    project: Option<ProjectId>,
 }
 
 impl Expense {
@@ -32,6 +34,7 @@ impl Expense {
             label,
             account: None,
             recorded_at: None,
+            project: None,
         })
     }
 
@@ -52,6 +55,16 @@ impl Expense {
 
     pub fn recorded_at(&self) -> Option<DateTime<Utc>> {
         self.recorded_at
+    }
+
+    /// Flèche la dépense vers un projet (ou aucun).
+    pub fn with_project(mut self, project: Option<ProjectId>) -> Self {
+        self.project = project;
+        self
+    }
+
+    pub fn project(&self) -> Option<ProjectId> {
+        self.project
     }
 
     pub fn id(&self) -> ExpenseId {

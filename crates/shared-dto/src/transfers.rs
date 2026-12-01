@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 pub enum EndpointDto {
     Account(String),
     External(String),
+    /// Enveloppe d'un projet.
+    Project(String),
 }
 
 /// Fréquence d'un virement. Le jour est ramené au dernier jour d'un mois plus court.
@@ -42,6 +44,9 @@ pub struct TransferDto {
     pub received: Decimal,
     pub label: Option<String>,
     pub schedule: ScheduleDto,
+    /// Projet que le virement fait avancer (fléchage).
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 /// Création (`id` absent) ou modification d'un virement.
@@ -55,6 +60,9 @@ pub struct TransferInput {
     pub received: Option<Decimal>,
     pub label: Option<String>,
     pub schedule: ScheduleDto,
+    /// Projet que le virement fait avancer (fléchage).
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

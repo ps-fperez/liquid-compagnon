@@ -72,11 +72,17 @@ Bouton « + » › **Virement**, ou « Nouveau virement » sur la fiche d'un com
 L'accueil affiche, sous le patrimoine, ce qu'il reste à dépenser dans le mois : revenus du mois et rapatriements d'épargne vers un compte courant, moins les charges fixes, l'épargne programmée (virements d'un compte courant vers un livret, un PEA, une épargne salariale…) et les virements d'un compte courant vers un compte hors patrimoine, moins les dépenses saisies. Toutes les échéances du mois comptent, même à venir. La carte indique le montant par jour restant, la jauge compare les dépenses au jour du mois, et l'état passe de « Dans le rythme » à « Rythme élevé » ou « Budget dépassé ». La toucher ouvre le détail du calcul, la fin de mois projetée au rythme actuel et les trois catégories les plus dépensées.
 
 Après l'ajout d'une dépense, d'un revenu ponctuel ou d'un virement, la notification (en bas de l'écran) propose « Annuler » pendant 5 secondes. Les animations sont désactivées si Android demande de les réduire (Accessibilité › Supprimer les animations).
-### Objectifs d'épargne (à partir de la v0.3)
+### Projets-enveloppes (à partir de la v0.4)
 
-Projection › **Nouvel objectif** : un nom, un montant, une échéance facultative et les comptes qui y contribuent. La progression est la valeur de ces comptes (rien à saisir en double). Chaque objectif affiche l'effort mensuel nécessaire pour tenir l'échéance (sans rendement), ce qui est déjà versé chaque mois par virements récurrents, et la date d'arrivée dans les trois scénarios de projection (sur 10 ans). L'accueil montre les objectifs en anneaux ; un objectif atteint s'illumine et est fêté une fois.
+Projection › **Nouveau projet** : un nom, un montant visé, une échéance facultative et ce qui est **déjà réuni** avant de suivre le projet ici (billets déjà payés, argent déjà mis de côté). Les projets remplacent les objectifs d'épargne (les anciennes données restent dans la base et les sauvegardes, mais ne sont plus affichées).
 
-Réglages › **Exporter mes données** écrit un fichier JSON (sélecteur de fichiers Android). Il contient toutes les données en clair (format v5 depuis la v0.4 ; les exports v1 à v4 restent importables), sans le code PIN ni la clé Twelve Data : le conserver dans un endroit sûr. Réglages › **Importer une sauvegarde** le restaure (fichier entièrement vérifié avant tout remplacement). Un rappel s'affiche si aucun export n'a eu lieu depuis 30 jours.
+- **Enveloppe** : « Alimenter » ouvre un virement vers le projet. L'argent quitte le compte de départ et sort du **patrimoine disponible** ; l'accueil affiche à part le montant **affecté aux projets**. Un virement depuis l'enveloppe la vide d'autant.
+- **Pour un projet** : un virement (vers le compte joint, la conjointe…) ou une sortie (« Date, libellé, projet ») peut être fléché vers un projet ; il compte alors dans l'avancement.
+- **Avancement** : réuni = déjà réuni + enveloppe + virements et sorties fléchés ; reste à trouver = visé − réuni ; effort mensuel jusqu'à l'échéance.
+- **Dépenses prévues** (libellé, montant estimé, date de rappel facultative) : « prévu à payer » sur la fiche du projet ; à partir de la date de rappel, l'accueil la rappelle jusqu'à « C'est fait ».
+- Un projet terminé s'archive ; il ne se supprime que s'il n'est utilisé par aucun virement ni aucune sortie.
+
+Réglages › **Exporter mes données** écrit un fichier JSON (sélecteur de fichiers Android). Il contient toutes les données en clair (format v6 depuis la v0.4 ; les exports v1 à v5 restent importables), sans le code PIN ni la clé Twelve Data : le conserver dans un endroit sûr. Réglages › **Importer une sauvegarde** le restaure (fichier entièrement vérifié avant tout remplacement). Un rappel s'affiche si aucun export n'a eu lieu depuis 30 jours.
 
 ### Cours des ETF
 

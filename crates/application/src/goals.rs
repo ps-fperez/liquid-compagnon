@@ -254,6 +254,7 @@ mod tests {
                     from: Month::of(today),
                     until: None,
                 },
+                project: None,
             })
             .unwrap();
         let goals = env.goals();

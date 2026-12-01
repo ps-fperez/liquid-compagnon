@@ -155,6 +155,9 @@ pub struct ExpenseDto {
     /// Compte courant débité.
     #[serde(default)]
     pub account_id: Option<String>,
+    /// Projet que la dépense fait avancer.
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 /// Libellé déjà utilisé, proposé à la saisie d'une dépense avec sa dernière catégorie.
@@ -246,6 +249,9 @@ pub struct ExpenseInput {
     /// Compte courant débité, le cas échéant.
     #[serde(default)]
     pub account_id: Option<String>,
+    /// Projet que la dépense fait avancer (fléchage).
+    #[serde(default)]
+    pub project_id: Option<String>,
 }
 
 /// Référence à un élément à supprimer, archiver… (identifiant UUID).

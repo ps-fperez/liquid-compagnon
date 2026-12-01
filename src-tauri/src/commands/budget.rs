@@ -4,7 +4,7 @@ use lc_application::budget::{
     ChargeInput as UseCaseChargeInput, ExpenseInput as UseCaseExpenseInput, IncomeInput,
 };
 use lc_domain::budget::Debit;
-use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Money, SalaryId};
+use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Money, ProjectId, SalaryId};
 use lc_shared_dto::*;
 
 use super::{AppState, blocking, unlocked};
@@ -267,6 +267,7 @@ pub async fn save_expense(state: AppState<'_>, input: ExpenseInput) -> CommandRe
             date: input.date,
             label: input.label,
             account: optional_id(input.account_id.as_deref(), AccountId::from_uuid)?,
+            project: optional_id(input.project_id.as_deref(), ProjectId::from_uuid)?,
         };
         match optional_id(input.id.as_deref(), ExpenseId::from_uuid)? {
             Some(expense_id) => {

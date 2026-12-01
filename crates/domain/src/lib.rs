@@ -13,6 +13,7 @@ pub mod ledger;
 mod math;
 mod money;
 mod month;
+pub mod project;
 pub mod projection;
 mod rate;
 pub mod review;
@@ -23,8 +24,8 @@ pub mod valuation;
 
 pub use error::DomainError;
 pub use ids::{
-    AccountId, CategoryId, ChargeId, ExpenseId, ExternalId, FundId, GoalId, IncomeId, SalaryId,
-    SnapshotId, TransferId,
+    AccountId, CategoryId, ChargeId, ExpenseId, ExternalId, FundId, GoalId, IncomeId, PlannedId,
+    ProjectId, SalaryId, SnapshotId, TransferId,
 };
 pub use money::Money;
 pub use month::Month;

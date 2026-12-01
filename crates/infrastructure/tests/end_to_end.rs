@@ -159,6 +159,7 @@ async fn full_journey_from_setup_to_restored_backup() {
             date: None,
             label: None,
             account: Some(checking),
+            project: None,
         })
         .unwrap();
     let livret = phone

@@ -191,6 +191,7 @@ mod tests {
                     from: Month::of(env.clock.today()),
                     until: None,
                 },
+                project: None,
             })
             .unwrap();
     }

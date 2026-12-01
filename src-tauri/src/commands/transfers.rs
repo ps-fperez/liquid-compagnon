@@ -2,7 +2,7 @@
 
 use lc_application::transfers::TransferInput as UseCaseTransferInput;
 use lc_domain::transfer::Endpoint;
-use lc_domain::{ExternalId, Money, TransferId};
+use lc_domain::{ExternalId, Money, ProjectId, TransferId};
 use lc_shared_dto::*;
 
 use super::{AppState, blocking, unlocked};
@@ -14,7 +14,8 @@ use crate::state::Services;
 pub(crate) fn names(services: &Services) -> CommandResult<Names> {
     let accounts = services.accounts.list_accounts(true).map_err(app_error)?;
     let externals = services.transfers.external_accounts().map_err(app_error)?;
-    Ok(Names::new(&accounts, &externals))
+    let projects = services.projects.projects(true).map_err(app_error)?;
+    Ok(Names::new(&accounts, &externals, &projects))
 }
 
 /// Virements d'un compte (suivi ou hors patrimoine), ou tous les virements sans `id`.
@@ -50,6 +51,11 @@ pub async fn save_transfer(state: AppState<'_>, input: TransferInput) -> Command
             received: input.received.map(Money::new),
             label: input.label,
             schedule: mapping::schedule(&input.schedule)?,
+            project: input
+                .project_id
+                .as_deref()
+                .map(|raw| id(raw, ProjectId::from_uuid))
+                .transpose()?,
         };
         match input.id.as_deref() {
             Some(raw) => {

@@ -2,7 +2,7 @@ use lc_application::ports::{BudgetRepository, StorageResult};
 use lc_domain::budget::{
     Category, Debit, Expense, IncomeKind, OneOffIncome, Periodicity, RecurringCharge, SalaryEntry,
 };
-use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, SalaryId};
+use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, ProjectId, SalaryId};
 use rusqlite::{Connection, Params, Row, params};
 
 use super::{Database, SqlResultExt, corrupt, date, datetime, domain, money, month, uuid};
@@ -224,8 +224,8 @@ impl BudgetRepository for SqliteBudgetRepository {
         self.db.read(|conn| {
             load(
                 conn,
-                "SELECT id, amount, category_id, date, label, account_id, recorded_at FROM expenses
-                 ORDER BY date, rowid",
+                "SELECT id, amount, category_id, date, label, account_id, recorded_at, project_id
+                 FROM expenses ORDER BY date, rowid",
                 [],
                 |row| {
                     Ok((
@@ -239,10 +239,11 @@ impl BudgetRepository for SqliteBudgetRepository {
                         (
                             row.get::<_, Option<String>>(5)?,
                             row.get::<_, Option<String>>(6)?,
+                            row.get::<_, Option<String>>(7)?,
                         ),
                     ))
                 },
-                |((id, amount, category, on, label), (account, recorded_at))| {
+                |((id, amount, category, on, label), (account, recorded_at, project))| {
                     Ok(domain(Expense::new(
                         ExpenseId::from_uuid(uuid(&id)?),
                         money(&amount)?,
@@ -255,7 +256,14 @@ impl BudgetRepository for SqliteBudgetRepository {
                             .map_err(corrupt)?,
                     ))?
                     .linked_to(optional_account(account)?)
-                    .recorded(recorded_at.as_deref().map(datetime).transpose()?))
+                    .recorded(recorded_at.as_deref().map(datetime).transpose()?)
+                    .with_project(
+                        project
+                            .as_deref()
+                            .map(uuid)
+                            .transpose()?
+                            .map(ProjectId::from_uuid),
+                    ))
                 },
             )
         })
@@ -370,11 +378,13 @@ pub(crate) fn save_charge(conn: &Connection, charge: &RecurringCharge) -> Storag
 
 pub(crate) fn save_expense(conn: &Connection, expense: &Expense) -> StorageResult<()> {
     conn.execute(
-        "INSERT INTO expenses (id, amount, category_id, date, label, account_id, recorded_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO expenses (id, amount, category_id, date, label, account_id, recorded_at,
+             project_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET amount = excluded.amount,
              category_id = excluded.category_id, date = excluded.date, label = excluded.label,
-             account_id = excluded.account_id, recorded_at = excluded.recorded_at",
+             account_id = excluded.account_id, recorded_at = excluded.recorded_at,
+             project_id = excluded.project_id",
         params![
             expense.id().to_string(),
             expense.amount().amount().to_string(),
@@ -383,6 +393,7 @@ pub(crate) fn save_expense(conn: &Connection, expense: &Expense) -> StorageResul
             expense.label().map(Label::as_str),
             expense.account().map(|a| a.to_string()),
             expense.recorded_at().map(|at| at.to_rfc3339()),
+            expense.project().map(|p| p.to_string()),
         ],
     )
     .db()

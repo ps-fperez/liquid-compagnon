@@ -247,7 +247,7 @@ await click("Sortie");
 await waitForText("Nouvelle sortie");
 // Saisie détaillée par une vraie frappe au clavier, libellé avant montant (ordre signalé en
 // recette) : aperçu du montant reconnu, catégorie sélectionnée, puis « Enregistrer la sortie ».
-await click("Date et libellé");
+await click("Date, libellé, projet");
 await focusField("Libellé (facultatif)");
 await typeText("Courses");
 await focusField("Montant");
@@ -513,36 +513,64 @@ await sleep(500);
 if ((await bodyText()).includes("18,40")) await fail("la dépense annulée est encore affichée");
 await click("Accueil");
 await waitForText("−463\u00a0€"); // −462,50 en euros entiers
-console.log("15. Objectifs d'épargne");
+console.log("15. Projet-enveloppe : Japon");
 const now = new Date();
 const nextYear = now.getFullYear() + 1;
-const months = 12 * (nextYear - now.getFullYear()) + (12 - (now.getMonth() + 1));
-const effort = (4000 / months).toFixed(2).replace(".", ",");
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 await click("Projection");
-await click("Créer un objectif");
-await waitForText("Nouvel objectif");
-await fill("Nom", "Voyage au Japon");
-await fill("Montant visé", "14840,25"); // 4 000 € de plus que le Livret A
-await fill("Échéance (facultatif)", `${nextYear}-12`);
-await click("Livret A");
-await waitForText(`Effort nécessaire : ${effort}\u00a0€/mois pendant ${months} mois`);
-await shot("objectif-creation");
-await click("Enregistrer l'objectif");
-await waitForText("Objectif créé");
-await waitForText("Voyage au Japon");
-await waitForText("Versé aujourd'hui");
-await waitForText("COMPTES SUIVIS");
-await click("Nouvel objectif");
-await fill("Nom", "Matelas de sécurité");
-await fill("Montant visé", "5000");
-await click("Livret A");
-await click("Enregistrer l'objectif");
-await waitForText("Objectif atteint : Matelas de sécurité");
-await waitForText("Atteint");
-await shot("objectifs");
+await click("Créer un projet");
+await waitForText("Nouveau projet");
+await fill("Nom", "Japon");
+await fill("Montant visé", "7500");
+await fill("Déjà réuni (facultatif)", "3921");
+await fill("Échéance (facultatif)", `${nextYear}-10`);
+await waitForText("Effort nécessaire :");
+await shot("projet-creation");
+await click("Enregistrer le projet");
+await waitForText("Projet créé");
+await waitForText("Reste à trouver");
+await waitForText("3 921 €"); // déjà réuni
+// Alimenter l'enveloppe depuis le Livret A : l'argent quitte le patrimoine disponible.
+await click("Alimenter");
+await waitForText("Nouveau virement");
+await clickIn("De", "Livret A");
+await click("Ponctuel");
+await fill("Montant", "300");
+await click("Enregistrer le virement");
+await waitForText("Virement enregistré");
+await waitForText("Dans l'enveloppe");
+await waitForText("4 221 €");
+// Dépense prévue avec rappel : l'accueil la rappelle jusqu'à « C'est fait ».
+await click("Dépense prévue");
+await waitForText("Nouvelle dépense prévue");
+await fill("Libellé", "Ryokan");
+await fill("Montant estimé", "1200");
+await fill("Me le rappeler le (facultatif)", today);
+await click("Enregistrer");
+await waitForText("Dépense prévue enregistrée");
+await waitForText("Prévu à payer");
+await shot("projet");
+// Sortie fléchée vers le projet : elle compte dans l'avancement.
+await click("Saisie rapide");
+await click("Sortie");
+await fill("Montant", "100");
+await click("Date, libellé, projet");
+await click("Japon");
+await click("Alimentation");
+await click("Enregistrer la sortie");
+await waitForText("Sortie de 100,00 € enregistrée");
+await click("Projection");
+await waitForText("4 321 €");
 await click("Accueil");
-await waitForText("Tout voir");
-await waitForText("Voyage au Japon");
+await waitForText("Patrimoine disponible");
+await waitForText("11 655 €"); // 12 055 − 300 mis dans l'enveloppe − 100 de sortie fléchée
+await waitForText("Affecté aux projets");
+await waitForText("Japon : Ryokan");
+await shot("accueil-projets");
+await click("C'est fait");
+await waitForText("C'est noté");
+await sleep(500);
+if ((await bodyText()).includes("Japon : Ryokan")) await fail("le rappel fait est encore affiché");
 
 console.log("16. Entrée typée : prime du mois");
 await click("Saisie rapide");

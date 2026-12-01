@@ -5,10 +5,10 @@ mod allowance;
 mod budget;
 mod dashboard;
 mod gallery;
-mod goals;
 mod lock;
 mod placeholders;
 mod projection;
+mod projects;
 mod settings;
 
 pub use accounts::{AccountDetailPage, AccountsPage};

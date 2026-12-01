@@ -4,20 +4,29 @@
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 
-use crate::{AccountId, DomainError, ExternalId, Label, Money, Month, TransferId};
+use crate::{AccountId, DomainError, ExternalId, Label, Money, Month, ProjectId, TransferId};
 
 /// Côté d'un virement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Endpoint {
     Account(AccountId),
     External(ExternalId),
+    /// Enveloppe d'un projet : l'argent y est mis de côté, hors patrimoine disponible.
+    Project(ProjectId),
 }
 
 impl Endpoint {
     pub fn account(self) -> Option<AccountId> {
         match self {
             Endpoint::Account(id) => Some(id),
-            Endpoint::External(_) => None,
+            Endpoint::External(_) | Endpoint::Project(_) => None,
+        }
+    }
+
+    pub fn project(self) -> Option<ProjectId> {
+        match self {
+            Endpoint::Project(id) => Some(id),
+            Endpoint::Account(_) | Endpoint::External(_) => None,
         }
     }
 
@@ -146,6 +155,8 @@ pub struct Transfer {
     schedule: Schedule,
     /// Instant de la saisie : situe un virement ponctuel par rapport au solde de référence.
     recorded_at: DateTime<Utc>,
+    /// Projet que le virement fait avancer (fléchage), le cas échéant.
+    project: Option<ProjectId>,
 }
 
 impl Transfer {
@@ -175,6 +186,7 @@ impl Transfer {
             label,
             schedule: schedule.validate()?,
             recorded_at,
+            project: None,
         })
     }
 
@@ -213,6 +225,16 @@ impl Transfer {
 
     pub fn recorded_at(&self) -> DateTime<Utc> {
         self.recorded_at
+    }
+
+    /// Flèche le virement vers un projet (ou aucun).
+    pub fn with_project(mut self, project: Option<ProjectId>) -> Self {
+        self.project = project;
+        self
+    }
+
+    pub fn project(&self) -> Option<ProjectId> {
+        self.project
     }
 
     pub fn involves(&self, endpoint: Endpoint) -> bool {

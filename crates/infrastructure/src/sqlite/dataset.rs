@@ -2,7 +2,7 @@ use lc_application::ports::{Dataset, DatasetStore, StorageResult};
 
 use super::accounts::save_account;
 use super::budget::{save_category, save_charge, save_expense, save_one_off_income, save_salary};
-use super::planning::{save_goal, save_review};
+use super::planning::{save_goal, save_project, save_review};
 use super::snapshots::save_snapshot;
 use super::transfers::{save_external_account, save_transfer};
 use super::{Database, SqlResultExt};
@@ -23,7 +23,9 @@ impl DatasetStore for SqliteDatasetStore {
     fn replace_all(&self, data: &Dataset) -> StorageResult<()> {
         self.db.write(|tx| {
             tx.execute_batch(
-                "DELETE FROM goal_accounts;
+                "DELETE FROM planned_expenses;
+                 DELETE FROM projects;
+                 DELETE FROM goal_accounts;
                  DELETE FROM savings_goals;
                  DELETE FROM monthly_reviews;
                  DELETE FROM transfers;
@@ -72,6 +74,9 @@ impl DatasetStore for SqliteDatasetStore {
             }
             for review in &data.reviews {
                 save_review(tx, review)?;
+            }
+            for project in &data.projects {
+                save_project(tx, project)?;
             }
             Ok(())
         })

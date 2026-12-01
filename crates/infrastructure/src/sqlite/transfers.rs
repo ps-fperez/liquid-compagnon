@@ -1,6 +1,6 @@
 use lc_application::ports::{StorageResult, TransferRepository};
 use lc_domain::transfer::{Endpoint, ExternalAccount, Schedule, Transfer};
-use lc_domain::{AccountId, ExternalId, Label, TransferId};
+use lc_domain::{AccountId, ExternalId, Label, ProjectId, TransferId};
 use rusqlite::{Connection, Row, params};
 
 use super::{Database, SqlResultExt, corrupt, date, datetime, domain, money, month, uuid};
@@ -99,6 +99,7 @@ fn endpoint_to_sql(endpoint: Endpoint) -> (&'static str, String) {
     match endpoint {
         Endpoint::Account(id) => ("account", id.to_string()),
         Endpoint::External(id) => ("external", id.to_string()),
+        Endpoint::Project(id) => ("project", id.to_string()),
     }
 }
 
@@ -107,6 +108,7 @@ fn endpoint_from_sql(kind: &str, id: &str) -> StorageResult<Endpoint> {
     match kind {
         "account" => Ok(Endpoint::Account(AccountId::from_uuid(id))),
         "external" => Ok(Endpoint::External(ExternalId::from_uuid(id))),
+        "project" => Ok(Endpoint::Project(ProjectId::from_uuid(id))),
         other => Err(corrupt(format!("côté de virement inconnu « {other} »"))),
     }
 }
@@ -142,15 +144,17 @@ pub(crate) fn save_transfer(conn: &Connection, transfer: &Transfer) -> StorageRe
     conn.execute(
         "INSERT INTO transfers (id, from_kind, from_id, to_kind, to_id, sent, received, label,
              schedule, on_date, day, month, from_month, until_month, from_year, until_year,
-             recorded_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+             recorded_at, project_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+             ?18)
          ON CONFLICT(id) DO UPDATE SET from_kind = excluded.from_kind,
              from_id = excluded.from_id, to_kind = excluded.to_kind, to_id = excluded.to_id,
              sent = excluded.sent, received = excluded.received, label = excluded.label,
              schedule = excluded.schedule, on_date = excluded.on_date, day = excluded.day,
              month = excluded.month, from_month = excluded.from_month,
              until_month = excluded.until_month, from_year = excluded.from_year,
-             until_year = excluded.until_year, recorded_at = excluded.recorded_at",
+             until_year = excluded.until_year, recorded_at = excluded.recorded_at,
+             project_id = excluded.project_id",
         params![
             transfer.id().to_string(),
             from_kind,
@@ -169,6 +173,7 @@ pub(crate) fn save_transfer(conn: &Connection, transfer: &Transfer) -> StorageRe
             columns.from_year,
             columns.until_year,
             transfer.recorded_at().to_rfc3339(),
+            transfer.project().map(|p| p.to_string()),
         ],
     )
     .db()
@@ -203,6 +208,7 @@ struct TransferRow {
     from_year: Option<i32>,
     until_year: Option<i32>,
     recorded_at: String,
+    project: Option<String>,
 }
 
 impl TransferRow {
@@ -223,6 +229,7 @@ impl TransferRow {
             from_year: row.get("from_year")?,
             until_year: row.get("until_year")?,
             recorded_at: row.get("recorded_at")?,
+            project: row.get("project_id")?,
         })
     }
 
@@ -254,7 +261,8 @@ impl TransferRow {
             },
             other => return Err(corrupt(format!("fréquence inconnue « {other} »"))),
         };
-        domain(Transfer::new(
+        let project = self.project.as_deref().map(uuid).transpose()?;
+        Ok(domain(Transfer::new(
             TransferId::from_uuid(uuid(&self.id)?),
             endpoint_from_sql(&self.from.0, &self.from.1)?,
             endpoint_from_sql(&self.to.0, &self.to.1)?,
@@ -267,7 +275,8 @@ impl TransferRow {
                 .map_err(corrupt)?,
             schedule,
             datetime(&self.recorded_at)?,
-        ))
+        ))?
+        .with_project(project.map(ProjectId::from_uuid)))
     }
 }
 

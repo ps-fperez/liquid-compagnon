@@ -44,6 +44,8 @@ pub enum AppError {
     DuplicateExternalAccount,
     #[error("Ce compte est utilisé par des virements")]
     ExternalAccountInUse,
+    #[error("Ce projet est utilisé par des virements ou des dépenses : archivez-le plutôt")]
+    ProjectInUse,
     #[error("Cours indisponibles : {0}")]
     Pricing(#[from] PriceError),
     #[error("Fichier invalide : {0}")]

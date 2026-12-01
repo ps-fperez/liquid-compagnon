@@ -9,7 +9,7 @@ use leptos::task::spawn_local;
 use leptos_router::components::A;
 
 use super::allowance::AllowanceCard;
-use super::goals::GoalsPreview;
+use super::projects::{ProjectReminders, ProjectsPreview};
 use crate::api;
 use crate::charts::{AllocationBar, AllocationSegment, LineChart, Series, to_f64};
 use crate::components::style::{BTN_ICON, SECTION_TITLE};
@@ -132,11 +132,13 @@ fn Overview(
         .map(pricing_issue_message)
         .collect::<Vec<_>>();
     let has_accounts = !dashboard.accounts.is_empty();
+    let assigned = dashboard.assigned_to_projects;
 
     view! {
         <HeroCard class="gap-1">
             <div class="flex items-start justify-between">
-                <p class="text-sm text-muted">"Patrimoine total"</p>
+                // L'argent mis dans les enveloppes de projets sort du patrimoine disponible.
+                <p class="text-sm text-muted">{if assigned.is_zero() { "Patrimoine total" } else { "Patrimoine disponible" }}</p>
                 <button
                     class=move || format!("{BTN_ICON} -m-2 {}", if refreshing.get() { "animate-spin text-primary" } else { "" })
                     aria-label="Actualiser les cours"
@@ -146,6 +148,12 @@ fn Overview(
                 </button>
             </div>
             <Amount value=dashboard.total animate=true whole=true class="block text-[34px] leading-tight font-bold tracking-tight" />
+            {(!assigned.is_zero()).then(|| view! {
+                <A href="/projection" attr:class="flex items-center gap-1.5 self-start text-sm text-muted">
+                    <span class="size-2 rounded-full bg-primary-soft"></span>
+                    "Affecté aux projets : " <Amount value=assigned whole=true class="font-medium text-ink" />
+                </A>
+            })}
             // Une variation n'a de sens que par rapport à une référence non nulle (pas au tout premier mois).
             {dashboard.variation.filter(|v| v.percent.is_some()).map(|variation| view! {
                 <p class="flex items-center gap-2 text-sm">
@@ -161,7 +169,8 @@ fn Overview(
         </HeroCard>
 
         <AllowanceCard summary=dashboard.budget />
-        <GoalsPreview />
+        <ProjectReminders />
+        <ProjectsPreview />
 
         {issues.into_iter().map(|message| {
             let key = format!("cours.{message}");

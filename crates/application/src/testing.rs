@@ -9,12 +9,13 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use lc_domain::account::{Account, AssetRef, CurrencyCode, QuoteSource};
 use lc_domain::budget::{Category, Expense, OneOffIncome, RecurringCharge, SalaryEntry};
 use lc_domain::goal::SavingsGoal;
+use lc_domain::project::Project;
 use lc_domain::review::MonthlyReview;
 use lc_domain::transfer::{ExternalAccount, Transfer};
 use lc_domain::valuation::{Quote, QuoteFreshness};
 use lc_domain::{
     AccountId, CategoryId, ChargeId, Decimal, ExpenseId, ExternalId, GoalId, IncomeId, Money,
-    SalaryId, Snapshot, TransferId,
+    ProjectId, SalaryId, Snapshot, TransferId,
 };
 
 use crate::accounts::AccountUseCases;
@@ -25,6 +26,7 @@ use crate::goals::GoalUseCases;
 use crate::ports::*;
 use crate::pricing::PricingService;
 use crate::projection::ProjectionUseCases;
+use crate::projects::ProjectUseCases;
 use crate::review::ReviewUseCases;
 use crate::security::SecurityUseCases;
 use crate::transfers::TransferUseCases;
@@ -423,6 +425,7 @@ impl TransferRepository for InMemoryTransfers {
 pub struct InMemoryPlanning {
     goals: Mutex<Vec<SavingsGoal>>,
     reviews: Mutex<Vec<MonthlyReview>>,
+    projects: Mutex<Vec<Project>>,
 }
 
 impl PlanningRepository for InMemoryPlanning {
@@ -438,6 +441,18 @@ impl PlanningRepository for InMemoryPlanning {
     }
     fn reviews(&self) -> StorageResult<Vec<MonthlyReview>> {
         Ok(lock(&self.reviews).clone())
+    }
+    fn projects(&self) -> StorageResult<Vec<Project>> {
+        Ok(lock(&self.projects).clone())
+    }
+    fn save_project(&self, project: &Project) -> StorageResult<()> {
+        upsert(&self.projects, project, |p: &Project| {
+            p.id() == project.id()
+        });
+        Ok(())
+    }
+    fn delete_project(&self, id: ProjectId) -> StorageResult<bool> {
+        Ok(remove(&self.projects, |p: &Project| p.id() == id))
     }
     fn save_review(&self, review: &MonthlyReview) -> StorageResult<()> {
         upsert(&self.reviews, review, |r: &MonthlyReview| {
@@ -468,6 +483,7 @@ impl DatasetStore for InMemoryDatasetStore {
         *lock(&self.transfers.externals) = data.external_accounts.clone();
         *lock(&self.planning.goals) = data.goals.clone();
         *lock(&self.planning.reviews) = data.reviews.clone();
+        *lock(&self.planning.projects) = data.projects.clone();
         Ok(())
     }
 }
@@ -588,6 +604,7 @@ impl TestEnv {
         TransferUseCases::new(
             self.transfers_repo.clone(),
             self.accounts.clone(),
+            self.planning_repo.clone(),
             self.clock.clone(),
         )
     }
@@ -599,6 +616,15 @@ impl TestEnv {
             self.budget_repo.clone(),
             self.transfers_repo.clone(),
             self.pricing(),
+            self.clock.clone(),
+        )
+    }
+
+    pub fn projects(&self) -> ProjectUseCases {
+        ProjectUseCases::new(
+            self.planning_repo.clone(),
+            self.transfers_repo.clone(),
+            self.budget_repo.clone(),
             self.clock.clone(),
         )
     }

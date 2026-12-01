@@ -1,7 +1,8 @@
 use lc_application::ports::{PlanningRepository, StorageResult};
 use lc_domain::goal::SavingsGoal;
+use lc_domain::project::{PlannedExpense, Project};
 use lc_domain::review::MonthlyReview;
-use lc_domain::{AccountId, GoalId, Label};
+use lc_domain::{AccountId, GoalId, Label, PlannedId, ProjectId};
 use rusqlite::{Connection, params};
 
 use super::{Database, SqlResultExt, date, datetime, domain, money, month, optional_money, uuid};
@@ -116,6 +117,133 @@ impl PlanningRepository for SqlitePlanningRepository {
     fn save_review(&self, review: &MonthlyReview) -> StorageResult<()> {
         self.db.write(|tx| save_review(tx, review))
     }
+
+    fn projects(&self) -> StorageResult<Vec<Project>> {
+        self.db.read(|conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT id, name, target, deadline, initial, archived FROM projects
+                     ORDER BY rowid",
+                )
+                .db()?;
+            let rows: Vec<ProjectRow> = statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                })
+                .db()?
+                .collect::<rusqlite::Result<_>>()
+                .db()?;
+            let mut planned = conn
+                .prepare(
+                    "SELECT id, label, amount, remind_on, done FROM planned_expenses
+                     WHERE project_id = ?1 ORDER BY position",
+                )
+                .db()?;
+            rows.into_iter()
+                .map(|(id, name, target, deadline, initial, archived)| {
+                    let expenses = planned
+                        .query_map([&id], |row| {
+                            Ok((
+                                row.get::<_, String>(0)?,
+                                row.get::<_, String>(1)?,
+                                row.get::<_, String>(2)?,
+                                row.get::<_, Option<String>>(3)?,
+                                row.get::<_, bool>(4)?,
+                            ))
+                        })
+                        .db()?
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .db()?
+                        .into_iter()
+                        .map(|(pid, label, amount, remind_on, done)| {
+                            Ok(domain(PlannedExpense::new(
+                                PlannedId::from_uuid(uuid(&pid)?),
+                                domain(Label::new(&label))?,
+                                money(&amount)?,
+                                remind_on.as_deref().map(date).transpose()?,
+                            ))?
+                            .with_done(done))
+                        })
+                        .collect::<StorageResult<Vec<_>>>()?;
+                    Ok(domain(Project::new(
+                        ProjectId::from_uuid(uuid(&id)?),
+                        domain(Label::new(&name))?,
+                        money(&target)?,
+                        deadline.as_deref().map(month).transpose()?,
+                        money(&initial)?,
+                    ))?
+                    .restore(expenses, archived))
+                })
+                .collect()
+        })
+    }
+
+    fn save_project(&self, project: &Project) -> StorageResult<()> {
+        self.db.write(|tx| save_project(tx, project))
+    }
+
+    fn delete_project(&self, id: ProjectId) -> StorageResult<bool> {
+        self.db.write(|tx| {
+            tx.execute(
+                "DELETE FROM planned_expenses WHERE project_id = ?1",
+                [id.to_string()],
+            )
+            .db()?;
+            tx.execute("DELETE FROM projects WHERE id = ?1", [id.to_string()])
+                .db()
+                .map(|deleted| deleted > 0)
+        })
+    }
+}
+
+type ProjectRow = (String, String, String, Option<String>, String, bool);
+
+pub(crate) fn save_project(conn: &Connection, project: &Project) -> StorageResult<()> {
+    conn.execute(
+        "INSERT INTO projects (id, name, target, deadline, initial, archived)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, target = excluded.target,
+             deadline = excluded.deadline, initial = excluded.initial,
+             archived = excluded.archived",
+        params![
+            project.id().to_string(),
+            project.name().as_str(),
+            project.target().amount().to_string(),
+            project.deadline().map(|m| m.to_string()),
+            project.initial().amount().to_string(),
+            project.is_archived(),
+        ],
+    )
+    .db()?;
+    conn.execute(
+        "DELETE FROM planned_expenses WHERE project_id = ?1",
+        [project.id().to_string()],
+    )
+    .db()?;
+    for (position, planned) in project.planned().iter().enumerate() {
+        conn.execute(
+            "INSERT INTO planned_expenses (id, project_id, label, amount, remind_on, done, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                planned.id().to_string(),
+                project.id().to_string(),
+                planned.label().as_str(),
+                planned.amount().amount().to_string(),
+                planned.remind_on().map(|d| d.to_string()),
+                planned.is_done(),
+                position as i64,
+            ],
+        )
+        .db()?;
+    }
+    Ok(())
 }
 
 pub(crate) fn save_goal(conn: &Connection, goal: &SavingsGoal) -> StorageResult<()> {
@@ -195,5 +323,28 @@ mod tests {
         .with_next_start_balance(Some(Money::new(dec!(250))));
         repo.save_review(&review).unwrap();
         assert_eq!(repo.reviews().unwrap(), vec![review]);
+
+        let mut japon = Project::new(
+            ProjectId::generate(),
+            Label::new("Japon").unwrap(),
+            Money::new(dec!(7500)),
+            Some(Month::new(2027, 10).unwrap()),
+            Money::new(dec!(3921)),
+        )
+        .unwrap();
+        japon.upsert_planned(
+            PlannedExpense::new(
+                PlannedId::generate(),
+                Label::new("Ryokan").unwrap(),
+                Money::new(dec!(1800)),
+                NaiveDate::from_ymd_opt(2027, 4, 1),
+            )
+            .unwrap()
+            .with_done(true),
+        );
+        repo.save_project(&japon).unwrap();
+        assert_eq!(repo.projects().unwrap(), vec![japon.clone()]);
+        assert!(repo.delete_project(japon.id()).unwrap());
+        assert!(repo.projects().unwrap().is_empty());
     }
 }

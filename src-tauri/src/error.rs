@@ -30,7 +30,8 @@ pub fn app_error(error: AppError) -> ErrorDto {
         | AppError::CategoryInUse
         | AppError::UnavailableAccount
         | AppError::DuplicateExternalAccount
-        | AppError::ExternalAccountInUse => ErrorDto::new(ErrorCode::Invalid, message),
+        | AppError::ExternalAccountInUse
+        | AppError::ProjectInUse => ErrorDto::new(ErrorCode::Invalid, message),
         AppError::Pricing(_) | AppError::NoPriceProvider => {
             ErrorDto::new(ErrorCode::Pricing, message)
         }

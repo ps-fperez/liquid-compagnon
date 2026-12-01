@@ -14,3 +14,4 @@ mod transfers;
 
 pub use detail::AccountDetailPage;
 pub use list::AccountsPage;
+pub use transfers::{ProjectFlag, TransferSheet};

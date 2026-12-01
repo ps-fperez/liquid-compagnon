@@ -33,4 +33,7 @@ pub struct DashboardDto {
     pub history: Vec<HistoryPointDto>,
     pub pricing_issues: Vec<PricingIssueDto>,
     pub export_reminder_due: bool,
+    /// Argent des enveloppes de projets, hors patrimoine disponible (`total`).
+    #[serde(default)]
+    pub assigned_to_projects: Decimal,
 }

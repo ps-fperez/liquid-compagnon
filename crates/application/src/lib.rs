@@ -14,6 +14,7 @@ pub mod goals;
 pub mod ports;
 pub mod pricing;
 pub mod projection;
+pub mod projects;
 pub mod review;
 pub mod security;
 pub mod transfers;

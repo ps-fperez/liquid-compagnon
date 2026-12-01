@@ -24,7 +24,13 @@ pub async fn get_dashboard(
         ))
     })
     .await?;
-    Ok(mapping::dashboard_dto(&dashboard, &categories, reminder))
+    let mut dto = mapping::dashboard_dto(&dashboard, &categories, reminder);
+    dto.assigned_to_projects = blocking(unlocked(&state)?, |services| {
+        services.projects.assigned_total().map_err(app_error)
+    })
+    .await?
+    .amount();
+    Ok(dto)
 }
 
 #[tauri::command]

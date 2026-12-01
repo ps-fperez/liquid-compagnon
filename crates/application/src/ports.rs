@@ -6,12 +6,13 @@ use chrono::{DateTime, NaiveDate, Utc};
 use lc_domain::account::{Account, AssetRef, QuoteSource};
 use lc_domain::budget::{Category, Expense, OneOffIncome, RecurringCharge, SalaryEntry};
 use lc_domain::goal::SavingsGoal;
+use lc_domain::project::Project;
 use lc_domain::review::MonthlyReview;
 use lc_domain::transfer::{ExternalAccount, Transfer};
 use lc_domain::valuation::Quote;
 use lc_domain::{
-    AccountId, CategoryId, ChargeId, ExpenseId, ExternalId, GoalId, IncomeId, SalaryId, Snapshot,
-    TransferId,
+    AccountId, CategoryId, ChargeId, ExpenseId, ExternalId, GoalId, IncomeId, ProjectId, SalaryId,
+    Snapshot, TransferId,
 };
 
 use crate::backup::FullDataset;
@@ -82,6 +83,11 @@ pub trait PlanningRepository: Send + Sync {
 
     fn reviews(&self) -> StorageResult<Vec<MonthlyReview>>;
     fn save_review(&self, review: &MonthlyReview) -> StorageResult<()>;
+
+    /// Projets, avec leurs dépenses prévues.
+    fn projects(&self) -> StorageResult<Vec<Project>>;
+    fn save_project(&self, project: &Project) -> StorageResult<()>;
+    fn delete_project(&self, id: ProjectId) -> StorageResult<bool>;
 }
 
 pub trait SnapshotRepository: Send + Sync {
@@ -188,6 +194,7 @@ pub struct Dataset {
     pub external_accounts: Vec<ExternalAccount>,
     pub goals: Vec<SavingsGoal>,
     pub reviews: Vec<MonthlyReview>,
+    pub projects: Vec<Project>,
 }
 
 /// Remplacement de toutes les données en une transaction (import).

@@ -37,6 +37,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/003_transfers.sql"),
     include_str!("../../migrations/004_goals_and_reviews.sql"),
     include_str!("../../migrations/005_income_kind.sql"),
+    include_str!("../../migrations/006_projects.sql"),
 ];
 
 /// Base de données de l'application, partagée entre les dépôts.

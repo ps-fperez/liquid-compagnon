@@ -398,6 +398,7 @@ mod tests {
                 date: Some(date),
                 label: None,
                 account: None,
+                project: None,
             })
             .unwrap();
     }
@@ -537,6 +538,7 @@ mod tests {
                         from: Month::new(2026, 11).unwrap(),
                         until: None,
                     },
+                    project: None,
                 })
                 .unwrap();
         }

@@ -240,6 +240,18 @@ Légende de couverture :
 | Entrée typée | e2e 16 | — |
 | Sauvegarde v5 | app : `export_then_import_restores_identical_data` | — |
 
+## Projets-enveloppes (project-envelopes, v0.4)
+
+| Scénario | Couverture automatique | Téléphone |
+|---|---|---|
+| Reprendre le Japon en cours | dom : `initial_amount_starts_the_progress` · e2e 15 | [ ] Japon à 7 500 €, 3 921 € déjà réunis |
+| Alimenter le projet | dom : `envelope_and_flagged_movements_make_the_project_progress`, `project_envelopes_count_as_savings_in_the_allowance` · app : `envelope_leaves_the_available_wealth_and_flagged_money_counts` · e2e 15 | [ ] Patrimoine disponible et « Affecté aux projets » sur l'accueil |
+| Argent confié à la conjointe | dom : `envelope_and_flagged_movements_make_the_project_progress` · e2e 15 (sortie fléchée) | [ ] Virement fléché « Pour un projet » |
+| Payer depuis l'enveloppe | dom : `envelope_and_flagged_movements_make_the_project_progress` | — |
+| Ryokan | dom : `planned_expenses_and_reminders` · app : `planned_expense_is_reminded_until_done` · e2e 15 | [ ] Rappel du ryokan en avril, « C'est fait » |
+| Projet archivé | app : `transfers_to_an_archived_project_are_refused` | — |
+| Sauvegarde v6 | app : `export_then_import_restores_identical_data` | — |
+
 ## Anomalies
 | # | Écran | Description | Statut |
 |---|---|---|---|

@@ -419,6 +419,7 @@ mod tests {
                 date: None,
                 label: Some("Courses".into()),
                 account: Some(checking),
+                project: None,
             })
             .unwrap();
         budget
@@ -467,6 +468,7 @@ mod tests {
             date: None,
             label: None,
             account: Some(account),
+            project: None,
         };
 
         assert_eq!(

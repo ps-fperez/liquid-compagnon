@@ -132,8 +132,10 @@ commands_without_input! {
     expense_suggestions -> Vec<LabelSuggestionDto>;
     // Virements
     list_external_accounts -> Vec<ExternalAccountDto>;
-    // Objectifs
-    list_goals -> Vec<GoalDto>;
+    // Projets
+    list_projects -> Vec<ProjectDto>;
+    /// Dépenses prévues à rappeler sur l'accueil.
+    list_reminders -> Vec<ReminderDto>;
 }
 
 commands_with_input! {
@@ -177,10 +179,14 @@ commands_with_input! {
     create_external_account(NameInput) -> String;
     rename_external_account(RenameInput) -> ();
     delete_external_account(IdInput) -> ();
-    // Objectifs
-    /// Renvoie l'identifiant de l'objectif.
-    save_goal(GoalInput) -> String;
-    delete_goal(IdInput) -> ();
+    // Projets
+    /// Renvoie l'identifiant du projet.
+    save_project(ProjectInput) -> String;
+    archive_project(ProjectArchiveInput) -> ();
+    delete_project(IdInput) -> ();
+    save_planned(PlannedInput) -> String;
+    set_planned_done(PlannedDoneInput) -> ();
+    delete_planned(PlannedRefInput) -> ();
     // Budget
     budget_summary(MonthInput) -> BudgetSummaryDto;
     list_categories(IncludeArchivedInput) -> Vec<CategoryDto>;

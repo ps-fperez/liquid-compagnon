@@ -16,7 +16,7 @@ use crate::ports::{
 };
 
 /// Version du format d'export produit par cette version de l'application.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 /// Résumé d'un import réussi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +90,7 @@ impl BackupUseCases {
             external_accounts: self.transfers.external_accounts()?,
             goals: self.planning.goals()?,
             reviews: self.planning.reviews()?,
+            projects: self.planning.projects()?,
         };
         let now = self.clock.now();
         let bytes = self
@@ -202,6 +203,7 @@ mod tests {
                 date: None,
                 label: Some("Courses".into()),
                 account: None,
+                project: None,
             })
             .unwrap();
 
@@ -253,6 +255,7 @@ mod tests {
                 date: None,
                 label: Some("Boulangerie".into()),
                 account: Some(checking),
+                project: None,
             })
             .unwrap();
         budget
@@ -281,6 +284,7 @@ mod tests {
                 received: None,
                 label: None,
                 schedule: monthly(1),
+                project: None,
             },
             TransferInput {
                 from: Endpoint::Account(livret),
@@ -291,6 +295,7 @@ mod tests {
                 schedule: Schedule::Once {
                     date: env.clock.today(),
                 },
+                project: None,
             },
             TransferInput {
                 from: Endpoint::Account(checking),
@@ -304,6 +309,7 @@ mod tests {
                     from_year: 2027,
                     until_year: None,
                 },
+                project: None,
             },
         ] {
             transfers.create_transfer(input).unwrap();
@@ -335,6 +341,39 @@ mod tests {
                 target: Money::new(dec!(30000)),
                 deadline: Some(Month::new(2028, 12).unwrap()),
                 accounts: vec![checking],
+            })
+            .unwrap();
+        let projects = env.projects();
+        let japon = projects
+            .create_project(crate::projects::ProjectInput {
+                name: "Japon".into(),
+                target: Money::new(dec!(7500)),
+                deadline: Some(Month::new(2027, 10).unwrap()),
+                initial: Money::new(dec!(3921)),
+            })
+            .unwrap();
+        projects
+            .save_planned(
+                japon,
+                None,
+                crate::projects::PlannedInput {
+                    label: "Ryokan".into(),
+                    amount: Money::new(dec!(1800)),
+                    remind_on: None,
+                },
+            )
+            .unwrap();
+        env.transfers()
+            .create_transfer(TransferInput {
+                from: Endpoint::Account(checking),
+                to: Endpoint::Project(japon),
+                sent: Money::new(dec!(500)),
+                received: None,
+                label: None,
+                schedule: Schedule::Once {
+                    date: env.clock.today(),
+                },
+                project: None,
             })
             .unwrap();
         let reviews = env.reviews();
@@ -396,6 +435,11 @@ mod tests {
         );
         assert!(!target.planning_repo.reviews().unwrap().is_empty());
         assert_eq!(
+            target.planning_repo.projects().unwrap(),
+            source.planning_repo.projects().unwrap()
+        );
+        assert!(!target.planning_repo.projects().unwrap().is_empty());
+        assert_eq!(
             target.transfers_repo.transfers().unwrap(),
             source.transfers_repo.transfers().unwrap()
         );
@@ -427,7 +471,7 @@ mod tests {
 
         assert!(!json.contains("secret-key"));
         assert!(!json.contains(&env.settings.pin_hash().unwrap().unwrap()));
-        assert!(json.contains("\"schema_version\":5"));
+        assert!(json.contains("\"schema_version\":6"));
         assert_eq!(
             env.settings.last_export_at().unwrap(),
             Some(env.clock.now())

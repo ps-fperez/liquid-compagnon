@@ -1,4 +1,5 @@
-//! Format d'échange de la sauvegarde (version 5 : type et mois d'attribution des entrées ;
+//! Format d'échange de la sauvegarde (version 6 : projets-enveloppes et fléchage ;
+//! version 5 : type et mois d'attribution des entrées ;
 //! version 4 : objectifs d'épargne et bilans du mois ;
 //! version 3 : virements, comptes hors patrimoine,
 //! prélèvements des charges, livrets génériques ; version 2 : compte courant) et conversion depuis/vers le domaine.
@@ -20,12 +21,13 @@ use lc_domain::budget::{
 };
 use lc_domain::goal::SavingsGoal;
 use lc_domain::ledger::BalanceReference;
+use lc_domain::project::{PlannedExpense, Project};
 use lc_domain::review::MonthlyReview;
 use lc_domain::transfer::{Endpoint, ExternalAccount, Schedule, Transfer};
 use lc_domain::{
     AccountId, CategoryId, ChargeId, Color, Decimal, DomainError, ExpenseId, ExternalId, FundId,
-    GoalId, IncomeId, Label, Money, Month, Rate, SalaryId, Snapshot, SnapshotId, SnapshotKind,
-    SnapshotLine, TransferId,
+    GoalId, IncomeId, Label, Money, Month, PlannedId, ProjectId, Rate, SalaryId, Snapshot,
+    SnapshotId, SnapshotKind, SnapshotLine, TransferId,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -55,6 +57,9 @@ pub struct FullDataset {
     pub goals: Vec<GoalRecord>,
     #[serde(default)]
     pub reviews: Vec<ReviewRecord>,
+    /// Absents avant la version 6.
+    #[serde(default)]
+    pub projects: Vec<ProjectRecord>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +157,8 @@ pub struct DebitRecord {
 pub enum EndpointRecord {
     Account(Uuid),
     External(Uuid),
+    /// Enveloppe d'un projet (version 6).
+    Project(Uuid),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +191,9 @@ pub struct TransferRecord {
     pub label: Option<String>,
     pub schedule: ScheduleRecord,
     pub recorded_at: DateTime<Utc>,
+    /// Fléchage vers un projet (version 6).
+    #[serde(default)]
+    pub project: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +214,30 @@ pub struct ExpenseRecord {
     pub account_id: Option<Uuid>,
     #[serde(default)]
     pub recorded_at: Option<DateTime<Utc>>,
+    /// Fléchage vers un projet (version 6).
+    #[serde(default)]
+    pub project: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectRecord {
+    pub id: Uuid,
+    pub name: String,
+    pub target: Decimal,
+    /// `AAAA-MM`
+    pub deadline: Option<String>,
+    pub initial: Decimal,
+    pub archived: bool,
+    pub planned: Vec<PlannedRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedRecord {
+    pub id: Uuid,
+    pub label: String,
+    pub amount: Decimal,
+    pub remind_on: Option<NaiveDate>,
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -406,6 +440,7 @@ impl FullDataset {
                     label: e.label().map(|l| l.to_string()),
                     account_id: e.account().map(|a| *a.as_uuid()),
                     recorded_at: e.recorded_at(),
+                    project: e.project().map(|p| *p.as_uuid()),
                 })
                 .collect(),
             accounts: data.accounts.iter().map(account_record).collect(),
@@ -460,6 +495,29 @@ impl FullDataset {
                     next_start_balance: r.next_start_balance().map(|m| m.amount()),
                 })
                 .collect(),
+            projects: data
+                .projects
+                .iter()
+                .map(|p| ProjectRecord {
+                    id: *p.id().as_uuid(),
+                    name: p.name().to_string(),
+                    target: p.target().amount(),
+                    deadline: p.deadline().map(|m| m.to_string()),
+                    initial: p.initial().amount(),
+                    archived: p.is_archived(),
+                    planned: p
+                        .planned()
+                        .iter()
+                        .map(|e| PlannedRecord {
+                            id: *e.id().as_uuid(),
+                            label: e.label().to_string(),
+                            amount: e.amount().amount(),
+                            remind_on: e.remind_on(),
+                            done: e.is_done(),
+                        })
+                        .collect(),
+                })
+                .collect(),
         }
     }
 }
@@ -468,6 +526,7 @@ fn endpoint_record(endpoint: Endpoint) -> EndpointRecord {
     match endpoint {
         Endpoint::Account(id) => EndpointRecord::Account(*id.as_uuid()),
         Endpoint::External(id) => EndpointRecord::External(*id.as_uuid()),
+        Endpoint::Project(id) => EndpointRecord::Project(*id.as_uuid()),
     }
 }
 
@@ -479,6 +538,7 @@ fn transfer_record(t: &Transfer) -> TransferRecord {
         sent: t.sent().amount(),
         received: t.received().amount(),
         label: t.label().map(ToString::to_string),
+        project: t.project().map(|p| *p.as_uuid()),
         schedule: match t.schedule() {
             Schedule::Once { date } => ScheduleRecord::Once { date },
             Schedule::Monthly { day, from, until } => ScheduleRecord::Monthly {
@@ -591,6 +651,45 @@ impl FullDataset {
     /// renvoyée avec son contexte ; rien n'est écrit tant que tout n'est pas valide.
     pub fn into_dataset(self) -> AppResult<Dataset> {
         let exported_at = self.exported_at;
+        let mut projects = Vec::with_capacity(self.projects.len());
+        for r in &self.projects {
+            let project = (|| {
+                let planned = r
+                    .planned
+                    .iter()
+                    .map(|p| {
+                        Ok::<_, DomainError>(
+                            PlannedExpense::new(
+                                PlannedId::from_uuid(p.id),
+                                Label::new(&p.label)?,
+                                Money::new(p.amount),
+                                p.remind_on,
+                            )?
+                            .with_done(p.done),
+                        )
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok::<_, DomainError>(
+                    Project::new(
+                        ProjectId::from_uuid(r.id),
+                        Label::new(&r.name)?,
+                        Money::new(r.target),
+                        r.deadline.as_deref().map(str::parse::<Month>).transpose()?,
+                        Money::new(r.initial),
+                    )?
+                    .restore(planned, r.archived),
+                )
+            })()
+            .map_err(context("projet"))?;
+            projects.push(project);
+        }
+        let project_ids: HashSet<ProjectId> = projects.iter().map(Project::id).collect();
+        let known_project = |id: Option<Uuid>| -> AppResult<Option<ProjectId>> {
+            match id.map(ProjectId::from_uuid) {
+                Some(id) if !project_ids.contains(&id) => Err(invalid("projet inconnu")),
+                other => Ok(other),
+            }
+        };
         let categories = self
             .categories
             .into_iter()
@@ -677,7 +776,8 @@ impl FullDataset {
             )
             .map_err(context("dépense"))?
             .linked_to(r.account_id.map(AccountId::from_uuid))
-            .recorded(r.recorded_at);
+            .recorded(r.recorded_at)
+            .with_project(known_project(r.project)?);
             expenses.push(expense);
         }
 
@@ -730,13 +830,20 @@ impl FullDataset {
                 let id = ExternalId::from_uuid(id);
                 external_ids.contains(&id).then_some(Endpoint::External(id))
             }
+            EndpointRecord::Project(id) => {
+                let id = ProjectId::from_uuid(id);
+                project_ids.contains(&id).then_some(Endpoint::Project(id))
+            }
         };
         let mut transfers = Vec::with_capacity(self.transfers.len());
         for r in self.transfers {
             let (Some(from), Some(to)) = (endpoint(r.from), endpoint(r.to)) else {
                 return Err(invalid("virement : compte inconnu"));
             };
-            let transfer = transfer_from_record(r, from, to).map_err(context("virement"))?;
+            let project = known_project(r.project)?;
+            let transfer = transfer_from_record(r, from, to)
+                .map_err(context("virement"))?
+                .with_project(project);
             transfers.push(transfer);
         }
 
@@ -813,6 +920,7 @@ impl FullDataset {
             external_accounts,
             goals,
             reviews,
+            projects,
         })
     }
 }

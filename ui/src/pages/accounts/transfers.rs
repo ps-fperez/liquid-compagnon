@@ -4,8 +4,8 @@
 use chrono::Datelike;
 use lc_shared_dto::{
     AccountDetailsDto, AccountDto, AccountListDto, Decimal, EndpointDto, ExternalAccountDto,
-    IdInput, IncludeArchivedInput, MovementDto, MovementKindDto, NaiveDate, NameInput, RenameInput,
-    ScheduleDto, TransferDto, TransferInput,
+    IdInput, IncludeArchivedInput, MovementDto, MovementKindDto, NaiveDate, NameInput, ProjectDto,
+    RenameInput, ScheduleDto, TransferDto, TransferInput,
 };
 use leptos::prelude::*;
 
@@ -158,6 +158,10 @@ fn TransferForm(
     });
     let reload_externals = Callback::new(move |_: ()| load(externals, api::list_external_accounts));
     reload_externals.run(());
+    let projects: Loaded<Vec<ProjectDto>> = RwSignal::new(None);
+    load(projects, api::list_projects);
+    // Fléchage : projet que le virement fait avancer (spec project-envelopes).
+    let flag = RwSignal::new(existing.as_ref().and_then(|t| t.project_id.clone()));
 
     let editing = existing.is_some();
     let source = RwSignal::new(existing.as_ref().map(|t| t.from.clone()).or(from));
@@ -247,6 +251,16 @@ fn TransferForm(
     });
     let external_list =
         Signal::derive(move || externals.get().and_then(Result::ok).unwrap_or_default());
+    let project_list =
+        Signal::derive(move || projects.get().and_then(Result::ok).unwrap_or_default());
+    // Un virement qui part d'une enveloppe est fléché vers son projet par défaut.
+    Effect::new(move |_| {
+        if let Some(EndpointDto::Project(id)) = source.get()
+            && flag.get_untracked().is_none()
+        {
+            flag.set(Some(id));
+        }
+    });
 
     let sent_amount = move || format::parse_amount(&sent.get()).ok();
     let received_amount = move || {
@@ -323,6 +337,12 @@ fn TransferForm(
             received,
             label: Some(label.get_untracked()).filter(|l| !l.trim().is_empty()),
             schedule,
+            // Vers une enveloppe, le virement l'alimente : pas de fléchage en plus.
+            project_id: if matches!(target.get_untracked(), Some(EndpointDto::Project(_))) {
+                None
+            } else {
+                flag.get_untracked()
+            },
         };
         run_action(busy, error, api::save_transfer(input), move |id: String| {
             let message = if recurring {
@@ -374,16 +394,18 @@ fn TransferForm(
             _ => None,
         });
     });
-    let name_of = move |endpoint: Option<EndpointDto>| -> Option<String> {
-        match endpoint? {
-            EndpointDto::Account(id) => {
-                tracked.with(|list| list.iter().find(|a| a.id == id).map(|a| a.name.clone()))
+    let name_of =
+        move |endpoint: Option<EndpointDto>| -> Option<String> {
+            match endpoint? {
+                EndpointDto::Account(id) => {
+                    tracked.with(|list| list.iter().find(|a| a.id == id).map(|a| a.name.clone()))
+                }
+                EndpointDto::External(id) => external_list
+                    .with(|list| list.iter().find(|e| e.id == id).map(|e| e.name.clone())),
+                EndpointDto::Project(id) => project_list
+                    .with(|list| list.iter().find(|p| p.id == id).map(|p| p.name.clone())),
             }
-            EndpointDto::External(id) => {
-                external_list.with(|list| list.iter().find(|e| e.id == id).map(|e| e.name.clone()))
-            }
-        }
-    };
+        };
     let to_employee_savings = move || matches!(target.get(), Some(EndpointDto::Account(id)) if tracked.with(|list| list.iter().any(|a| a.id == id && matches!(a.details, AccountDetailsDto::EmployeeSavings { .. }))));
     let bonus = move || match (sent_amount(), received_amount()) {
         (Some(out), Some(arrived)) if different.get() && arrived > out => Some(arrived - out),
@@ -393,9 +415,9 @@ fn TransferForm(
     view! {
         <div class="flex flex-col gap-4">
             <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                <RouteCard side=Side::From endpoint=source picking=picking accounts=tracked externals=external_list />
+                <RouteCard side=Side::From endpoint=source picking=picking accounts=tracked externals=external_list projects=project_list />
                 <span class="text-lg text-primary-soft" aria-hidden="true">"→"</span>
-                <RouteCard side=Side::To endpoint=target picking=picking accounts=tracked externals=external_list />
+                <RouteCard side=Side::To endpoint=target picking=picking accounts=tracked externals=external_list projects=project_list />
             </div>
             {move || picking.get().map(|side| {
                 let (selected, other, label) = match side {
@@ -404,7 +426,7 @@ fn TransferForm(
                 };
                 view! {
                     <div class="animate-fade-in rounded-xl border border-line p-3">
-                        <EndpointChoice label=label selected=selected other=other accounts=tracked externals=external_list on_external_created=reload_externals on_chosen=Callback::new(move |_| chosen.run(side)) />
+                        <EndpointChoice label=label selected=selected other=other accounts=tracked externals=external_list projects=project_list on_external_created=reload_externals on_chosen=Callback::new(move |_| chosen.run(side)) />
                     </div>
                 }
             })}
@@ -490,6 +512,13 @@ fn TransferForm(
                     </div>
                 }
             })}
+            {move || {
+                let list = project_list.get();
+                let to_envelope = matches!(target.get(), Some(EndpointDto::Project(_)));
+                (!list.is_empty() && !to_envelope).then(|| view! {
+                    <ProjectFlag projects=list selected=flag />
+                })
+            }}
             <Field label="Libellé (facultatif)" value=label placeholder="Épargne du mois" />
 
             {move || preview(&tracked.get(), source.get(), target.get(), sent_amount(), received_amount(), frequency.get())}
@@ -515,6 +544,33 @@ fn capitalize(word: &str) -> String {
         .unwrap_or_default()
 }
 
+/// « Pour un projet » : flèche un virement ou une sortie vers un projet (ou aucun).
+#[component]
+pub fn ProjectFlag(projects: Vec<ProjectDto>, selected: RwSignal<Option<String>>) -> impl IntoView {
+    let chip = move |value: Option<String>, text: String| {
+        let check = value.clone();
+        let active = Signal::derive(move || selected.with(|s| *s == check));
+        view! {
+            <button
+                class=move || chip_class(active.get())
+                aria-pressed=move || active.get().to_string()
+                on:click=move |_| selected.set(value.clone())
+            >
+                {text}
+            </button>
+        }
+    };
+    view! {
+        <div class="flex flex-col gap-1.5">
+            <span class=LABEL>"Pour un projet (facultatif)"</span>
+            <div class="flex flex-wrap gap-2">
+                {chip(None, "Aucun".to_string())}
+                {projects.into_iter().map(|p| chip(Some(p.id), p.name)).collect_view()}
+            </div>
+        </div>
+    }
+}
+
 /// Carte « De » ou « Vers » (maquette v0.3) : compte choisi et son solde, ou « hors patrimoine » ;
 /// la toucher ouvre le choix du compte.
 #[component]
@@ -524,6 +580,7 @@ fn RouteCard(
     picking: RwSignal<Option<Side>>,
     accounts: Signal<Vec<AccountDto>>,
     externals: Signal<Vec<ExternalAccountDto>>,
+    projects: Signal<Vec<ProjectDto>>,
 ) -> impl IntoView {
     let label = match side {
         Side::From => "De",
@@ -546,6 +603,16 @@ fn RouteCard(
             list.iter()
                 .find(|e| e.id == id)
                 .map(|e| (e.name.clone(), None, "hors patrimoine".to_string(), true))
+        }),
+        Some(EndpointDto::Project(id)) => projects.with(|list| {
+            list.iter().find(|p| p.id == id).map(|p| {
+                (
+                    p.name.clone(),
+                    Some("background-color: var(--color-primary-soft)".to_string()),
+                    format!("projet · enveloppe {}", format::amount_whole(p.envelope)),
+                    false,
+                )
+            })
         }),
         None => None,
     };
@@ -686,6 +753,7 @@ fn EndpointChoice(
     other: RwSignal<Option<EndpointDto>>,
     accounts: Signal<Vec<AccountDto>>,
     externals: Signal<Vec<ExternalAccountDto>>,
+    projects: Signal<Vec<ProjectDto>>,
     on_external_created: Callback<()>,
     /// Appelé après le choix d'un compte (la carte de choix se referme).
     #[prop(optional)]
@@ -755,6 +823,7 @@ fn EndpointChoice(
             <div class="flex flex-wrap gap-2">
                 {move || accounts.get().into_iter().map(|a| chip(EndpointDto::Account(a.id), a.name, Some(a.color), false)).collect_view()}
                 {move || externals.get().into_iter().map(|e| chip(EndpointDto::External(e.id), e.name, None, true)).collect_view()}
+                {move || projects.get().into_iter().map(|p| chip(EndpointDto::Project(p.id), format!("Projet {}", p.name), Some("var(--color-primary-soft)".to_string()), false)).collect_view()}
                 <button class="min-h-11 rounded-xl border border-dashed border-primary/40 px-4 text-sm text-primary-soft" on:click=move |_| adding.update(|a| *a = !*a)>
                     "+ Hors patrimoine"
                 </button>

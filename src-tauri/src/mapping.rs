@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use lc_application::accounts::UpcomingCharge;
 use lc_application::budget::{BudgetSummary, ExpenseList};
 use lc_application::dashboard::{Dashboard, Variation};
-use lc_application::goals::GoalProgress;
 use lc_application::pricing::PricingIssue;
 use lc_application::projection::ProjectionReport;
+use lc_application::projects::{ProjectReport, Reminder};
 use lc_domain::account::{
     Account, AccountKind, AccountType, AssetRef, CurrencyCode, QuoteSource, Scenario, ScenarioRates,
 };
@@ -16,13 +16,13 @@ use lc_domain::budget::{
     Category, Expense, IncomeKind, OneOffIncome, Pace, Period, Periodicity, RecurringCharge,
     SalaryEntry, SpendingAllowance,
 };
-use lc_domain::goal::GoalStatus;
 use lc_domain::ledger::{Movement, MovementKind};
+use lc_domain::project::Project;
 use lc_domain::transfer::{Endpoint, ExternalAccount, Schedule, Transfer};
 use lc_domain::valuation::{
     AccountValuation, FundValuation, NavKind, PositionValuation, Provenance,
 };
-use lc_domain::{AccountId, Decimal, ExternalId, Money, Month, Rate, Uuid};
+use lc_domain::{AccountId, Decimal, ExternalId, Money, Month, ProjectId, Rate, Uuid};
 use lc_shared_dto::*;
 
 use crate::error::{CommandResult, app_error, invalid};
@@ -272,6 +272,7 @@ pub fn dashboard_dto(
             .collect(),
         pricing_issues: pricing_issues_dto(&dashboard.pricing_issues),
         export_reminder_due,
+        assigned_to_projects: Decimal::ZERO,
     }
 }
 
@@ -315,8 +316,11 @@ fn fund_dto(account: &Account, fund: &FundValuation) -> FundDto {
 pub struct Names(HashMap<Endpoint, String>);
 
 impl Names {
-    pub fn new(accounts: &[Account], externals: &[ExternalAccount]) -> Self {
+    pub fn new(accounts: &[Account], externals: &[ExternalAccount], projects: &[Project]) -> Self {
         let mut names = HashMap::new();
+        for project in projects {
+            names.insert(Endpoint::Project(project.id()), project.name().to_string());
+        }
         for account in accounts {
             names.insert(Endpoint::Account(account.id()), account.name().to_string());
         }
@@ -414,6 +418,7 @@ pub fn endpoint(dto: &EndpointDto) -> CommandResult<Endpoint> {
     Ok(match dto {
         EndpointDto::Account(raw) => Endpoint::Account(id(raw, AccountId::from_uuid)?),
         EndpointDto::External(raw) => Endpoint::External(id(raw, ExternalId::from_uuid)?),
+        EndpointDto::Project(raw) => Endpoint::Project(id(raw, ProjectId::from_uuid)?),
     })
 }
 
@@ -421,6 +426,7 @@ pub fn endpoint_dto(endpoint: Endpoint) -> EndpointDto {
     match endpoint {
         Endpoint::Account(id) => EndpointDto::Account(id.to_string()),
         Endpoint::External(id) => EndpointDto::External(id.to_string()),
+        Endpoint::Project(id) => EndpointDto::Project(id.to_string()),
     }
 }
 
@@ -456,6 +462,7 @@ pub fn transfer_dto(transfer: &Transfer, names: &Names) -> TransferDto {
         sent: transfer.sent().amount(),
         received: transfer.received().amount(),
         label: transfer.label().map(ToString::to_string),
+        project_id: transfer.project().map(|id| id.to_string()),
         schedule: match transfer.schedule() {
             Schedule::Once { date } => ScheduleDto::Once { date },
             Schedule::Monthly { day, from, until } => ScheduleDto::Monthly {
@@ -558,6 +565,7 @@ pub fn expense_dto(expense: &Expense) -> ExpenseDto {
         date: expense.date(),
         label: expense.label().map(|label| label.to_string()),
         account_id: expense.account().map(|id| id.to_string()),
+        project_id: expense.project().map(|id| id.to_string()),
     }
 }
 
@@ -613,33 +621,43 @@ pub fn projection_dto(report: &ProjectionReport, accounts: &[Account]) -> Projec
     }
 }
 
-pub fn goal_dto(progress: &GoalProgress, accounts: &[Account]) -> GoalDto {
-    let goal = &progress.goal;
-    GoalDto {
-        id: goal.id().to_string(),
-        name: goal.name().to_string(),
-        target: goal.target().amount(),
-        deadline: goal.deadline().map(|m| m.to_string()),
-        account_ids: goal.accounts().iter().map(ToString::to_string).collect(),
-        account_names: goal
-            .accounts()
+pub fn project_dto(report: &ProjectReport) -> ProjectDto {
+    let (project, progress) = (&report.project, &report.progress);
+    ProjectDto {
+        id: project.id().to_string(),
+        name: project.name().to_string(),
+        target: project.target().amount(),
+        deadline: project.deadline().map(|m| m.to_string()),
+        initial: project.initial().amount(),
+        planned: project
+            .planned()
             .iter()
-            .filter_map(|id| accounts.iter().find(|a| a.id() == *id))
-            .map(|a| a.name().to_string())
+            .map(|p| PlannedDto {
+                id: p.id().to_string(),
+                label: p.label().to_string(),
+                amount: p.amount().amount(),
+                remind_on: p.remind_on(),
+                done: p.is_done(),
+            })
             .collect(),
-        current: progress.current.amount(),
-        percent: progress.percent,
+        envelope: progress.envelope.amount(),
+        flagged: progress.flagged.amount(),
+        gathered: progress.gathered.amount(),
         remaining: progress.remaining.amount(),
+        planned_to_pay: progress.planned_to_pay.amount(),
+        percent: progress.percent,
         required_monthly: progress.required_monthly.map(|m| m.amount()),
-        contributed_monthly: progress.contributed_monthly.amount(),
-        arrivals: progress.arrivals.map(|m| m.map(|m| m.to_string())),
-        status: match progress.status {
-            GoalStatus::Reached => GoalStatusDto::Reached,
-            GoalStatus::OnTrack => GoalStatusDto::OnTrack,
-            GoalStatus::Late => GoalStatusDto::Late,
-            GoalStatus::Open => GoalStatusDto::Open,
-        },
-        just_reached: progress.just_reached,
+    }
+}
+
+pub fn reminder_dto(reminder: &Reminder) -> ReminderDto {
+    ReminderDto {
+        project_id: reminder.project_id.to_string(),
+        project_name: reminder.project_name.to_string(),
+        planned_id: reminder.planned.id().to_string(),
+        label: reminder.planned.label().to_string(),
+        amount: reminder.planned.amount().amount(),
+        remind_on: reminder.planned.remind_on(),
     }
 }
 

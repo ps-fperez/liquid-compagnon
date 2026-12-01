@@ -10,7 +10,8 @@ use lc_domain::budget::{
     RecurringCharge, SalaryEntry, SpendingAllowance,
 };
 use lc_domain::{
-    AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, Money, Month, SalaryId, defaults,
+    AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, Money, Month, ProjectId, SalaryId,
+    defaults,
 };
 
 use crate::ports::{AccountRepository, BudgetRepository, Clock, TransferRepository};
@@ -91,6 +92,8 @@ pub struct ExpenseInput {
     pub label: Option<String>,
     /// Compte courant débité, le cas échéant.
     pub account: Option<AccountId>,
+    /// Projet que la dépense fait avancer (fléchage).
+    pub project: Option<ProjectId>,
 }
 
 pub(crate) fn summarize(
@@ -477,7 +480,8 @@ impl BudgetUseCases {
         let date = input.date.unwrap_or_else(|| self.clock.today());
         let expense = Expense::new(id, input.amount, input.category, date, label)?
             .linked_to(input.account)
-            .recorded(recorded_at);
+            .recorded(recorded_at)
+            .with_project(input.project);
         self.repo.save_expense(&expense)?;
         Ok(expense.id())
     }
@@ -609,6 +613,7 @@ mod tests {
                     date: NaiveDate::from_ymd_opt(2026, 10, day),
                     label: label.map(str::to_string),
                     account: None,
+                    project: None,
                 })
                 .unwrap();
         };
@@ -658,6 +663,7 @@ mod tests {
                 date: None,
                 label: None,
                 account: None,
+                project: None,
             })
             .unwrap();
 
@@ -688,6 +694,7 @@ mod tests {
                     date,
                     label: None,
                     account: None,
+                    project: None,
                 })
                 .unwrap();
         }
@@ -714,6 +721,7 @@ mod tests {
                 date: None,
                 label: Some("Cinéma".into()),
                 account: None,
+                project: None,
             })
             .unwrap();
 
@@ -737,6 +745,7 @@ mod tests {
                 date: None,
                 label: None,
                 account: None,
+                project: None,
             }),
             Err(AppError::CategoryArchived)
         );
@@ -750,6 +759,7 @@ mod tests {
                     date: None,
                     label: None,
                     account: None,
+                    project: None,
                 },
             )
             .unwrap();
@@ -847,6 +857,7 @@ mod tests {
                     date,
                     label: None,
                     account: None,
+                    project: None,
                 })
                 .unwrap();
         }

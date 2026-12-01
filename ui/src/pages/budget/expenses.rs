@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use lc_shared_dto::{
     AccountOptionDto, CategoryDto, ExpenseDto, ExpenseInput, ExpenseListDto, IdInput,
-    LabelSuggestionDto, NaiveDate,
+    LabelSuggestionDto, NaiveDate, ProjectDto,
 };
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -18,6 +18,7 @@ use crate::format;
 use crate::util::{Loaded, run_action, today, undo};
 
 use super::account_choice::{AccountChoice, AccountSelection, resolve};
+use crate::pages::accounts::ProjectFlag;
 
 /// Dépenses du mois : filtre par catégorie, total, liste groupée par jour.
 #[component]
@@ -142,6 +143,10 @@ pub fn ExpenseSheet(
             .unwrap_or_default(),
     );
     let category = RwSignal::new(existing.as_ref().map(|e| e.category_id.clone()));
+    // « Pour un projet » : la sortie compte dans l'avancement du projet (spec project-envelopes).
+    let flag = RwSignal::new(existing.as_ref().and_then(|e| e.project_id.clone()));
+    let projects: Loaded<Vec<ProjectDto>> = RwSignal::new(None);
+    crate::util::load(projects, api::list_projects);
     let date = RwSignal::new(
         existing
             .as_ref()
@@ -191,6 +196,7 @@ pub fn ExpenseSheet(
             date: Some(date),
             label: label_text,
             account_id: resolve(account.get_untracked(), &checking.get_untracked()),
+            project_id: flag.get_untracked(),
         };
         run_action(busy, error, api::save_expense(input), move |id: String| {
             if editing {
@@ -338,9 +344,13 @@ pub fn ExpenseSheet(
                             <div class="-mt-2 flex flex-wrap gap-2" aria-label="Libellés déjà utilisés">{chips(found)}</div>
                         })
                     }}
+                    {move || {
+                        let list = projects.get().and_then(Result::ok).unwrap_or_default();
+                        (!list.is_empty()).then(|| view! { <ProjectFlag projects=list selected=flag /> })
+                    }}
                 </Show>
                 <Show when=move || !more.get()>
-                    <button class=format!("{BTN_GHOST} self-start px-0") on:click=move |_| more.set(true)>"Date et libellé"</button>
+                    <button class=format!("{BTN_GHOST} self-start px-0") on:click=move |_| more.set(true)>"Date, libellé, projet"</button>
                 </Show>
                 <AccountChoice label="Payé depuis" options=checking selection=account />
                 <div class="flex flex-col gap-1.5">

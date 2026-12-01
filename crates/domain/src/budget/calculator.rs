@@ -55,9 +55,11 @@ impl<'a> BudgetCalculator<'a> {
             .is_some_and(|id| self.checking.contains(&id))
     }
 
-    /// Compte suivi qui n'est pas un compte courant (livret, placement, épargne salariale).
+    /// Épargne : compte suivi qui n'est pas un compte courant (livret, placement, épargne
+    /// salariale), ou enveloppe d'un projet (spec project-envelopes, D4).
     fn is_savings(&self, endpoint: Endpoint) -> bool {
-        endpoint.account().is_some() && !self.is_checking(endpoint)
+        (endpoint.account().is_some() && !self.is_checking(endpoint))
+            || endpoint.project().is_some()
     }
 
     /// Somme du mois des virements retenus par `keep`, au montant envoyé ou reçu.
@@ -663,5 +665,49 @@ mod tests {
         assert_eq!(budget.salary_for(month(2026, 11)), eur(3390), "estimation");
         assert!(budget.salary_is_estimated(month(2026, 11)));
         assert_eq!(budget.one_off_incomes_for(month(2026, 10)), Money::ZERO);
+    }
+
+    // Spec project-envelopes, D4 : alimenter un projet depuis le compte courant est de l'épargne
+    // programmée ; en rapatrier est un rapatriement.
+    #[test]
+    fn project_envelopes_count_as_savings_in_the_allowance() {
+        use crate::transfer::{Endpoint, Schedule, Transfer};
+        use crate::{ProjectId, TransferId};
+        use chrono::{TimeZone, Utc};
+        use rust_decimal_macros::dec;
+
+        let checking_id = AccountId::generate();
+        let checking = Endpoint::Account(checking_id);
+        let japon = Endpoint::Project(ProjectId::generate());
+        let once = |from, to, amount: Decimal| {
+            Transfer::new(
+                TransferId::generate(),
+                from,
+                to,
+                Money::new(amount),
+                Money::new(amount),
+                None,
+                Schedule::Once {
+                    date: NaiveDate::from_ymd_opt(2026, 11, 20).unwrap(),
+                },
+                Utc.with_ymd_and_hms(2026, 11, 20, 9, 0, 0).unwrap(),
+            )
+            .unwrap()
+        };
+        let transfers = [
+            once(checking, japon, dec!(300)),
+            once(japon, checking, dec!(40)),
+        ];
+        let ids = [checking_id];
+        let calculator = BudgetCalculator::new(&[], &[], &[], &[])
+            .with_transfers(&transfers)
+            .with_checking(&ids);
+        let november = month(2026, 11);
+        assert_eq!(
+            calculator.scheduled_savings_for(november),
+            Money::new(dec!(300))
+        );
+        assert_eq!(calculator.repatriated_for(november), Money::new(dec!(40)));
+        assert_eq!(calculator.checking_external_out_for(november), Money::ZERO);
     }
 }
