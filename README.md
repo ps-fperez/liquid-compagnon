@@ -51,9 +51,13 @@ Chaque APK publié par la CI est accompagné d'un `latest.json` (numéro de buil
 
 La version 0.2 elle-même s'installe une dernière fois à la main (depuis « dernier-build ») : les versions antérieures ne savent pas se mettre à jour. Un build fait sur le PC n'a pas de numéro et ne propose jamais de mise à jour.
 
-### Compte courant
+### Compte courant (registre, à partir de la v0.4)
 
-Créer un compte « Compte courant », puis saisir son solde (case « découvert » pour un solde négatif). Les dépenses et revenus ponctuels saisis ensuite sont rattachés par défaut au premier compte courant (choix « Payé depuis » / « Versé sur ») et font évoluer son solde, comme les charges fixes prélevées sur ce compte (« Prélevée sur », jour du prélèvement) et les virements. Le salaire n'est pas imputé : recaler le solde de temps en temps (« Mettre à jour le solde ») ; les mouvements déjà saisis, et les échéances du jour même, sont alors réputés inclus. La fiche du compte liste les mouvements comptés depuis le dernier solde saisi.
+Créer un compte « Compte courant » avec son **solde actuel** : il est saisi une fois, puis le solde évolue tout seul avec les **entrées** et **sorties** (boutons de la fiche du compte ou bouton +) et les virements. « Recaler le solde » reste possible si le compte s'écarte de la banque, mais l'application ne le demande plus.
+
+- **Entrée** : un montant et un type (Salaire, Prime, Remboursement, Autre). Un salaire est attribué à un mois (prérempli au mois courant) : un salaire versé le 29 septembre peut compter pour octobre. Le budget utilise le salaire réellement saisi ; tant que celui du mois n'est pas saisi, le dernier salaire sert d'estimation (signalée).
+- **Sortie** : un montant, une catégorie et une note facultative.
+- **Charges fixes indicatives** : elles ne débitent plus le compte. La fiche du compte courant liste celles encore à venir ce mois-ci (selon leur jour de prélèvement) et affiche le **disponible après charges** (solde − charges à venir).
 
 ### Virements et comptes hors patrimoine (à partir de la v0.3)
 
@@ -72,12 +76,7 @@ Après l'ajout d'une dépense, d'un revenu ponctuel ou d'un virement, la notific
 
 Projection › **Nouvel objectif** : un nom, un montant, une échéance facultative et les comptes qui y contribuent. La progression est la valeur de ces comptes (rien à saisir en double). Chaque objectif affiche l'effort mensuel nécessaire pour tenir l'échéance (sans rendement), ce qui est déjà versé chaque mois par virements récurrents, et la date d'arrivée dans les trois scénarios de projection (sur 10 ans). L'accueil montre les objectifs en anneaux ; un objectif atteint s'illumine et est fêté une fois.
 
-### Bilan du mois (à partir de la v0.3)
-
-Au premier déverrouillage d'un mois, le bilan du mois écoulé s'ouvre en cartes qui défilent seules (toucher à droite ou à gauche pour avancer ou revenir) : montant mis de côté comparé au mois précédent, entrées et sorties, catégories, patrimoine, objectifs. La dernière carte demande le solde de départ du compte courant après les virements de début de mois (pré-rempli avec celui du mois précédent) et recale le compte. Les bilans passés restent consultables depuis l'accueil (section Évolution).
-### Sauvegarde des données
-
-Réglages › **Exporter mes données** écrit un fichier JSON (sélecteur de fichiers Android). Il contient toutes les données en clair (format v4 depuis la v0.3 ; les exports v1 à v3 restent importables), sans le code PIN ni la clé Twelve Data : le conserver dans un endroit sûr. Réglages › **Importer une sauvegarde** le restaure (fichier entièrement vérifié avant tout remplacement). Un rappel s'affiche si aucun export n'a eu lieu depuis 30 jours.
+Réglages › **Exporter mes données** écrit un fichier JSON (sélecteur de fichiers Android). Il contient toutes les données en clair (format v5 depuis la v0.4 ; les exports v1 à v4 restent importables), sans le code PIN ni la clé Twelve Data : le conserver dans un endroit sûr. Réglages › **Importer une sauvegarde** le restaure (fichier entièrement vérifié avant tout remplacement). Un rappel s'affiche si aucun export n'a eu lieu depuis 30 jours.
 
 ### Cours des ETF
 

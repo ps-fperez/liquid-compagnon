@@ -173,7 +173,6 @@ mod tests {
         let ledger = Ledger::build(&LedgerSources {
             expenses: &expenses,
             incomes: &[],
-            charges: &[],
             transfers: &[],
             today: day(21),
         });

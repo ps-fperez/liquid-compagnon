@@ -779,12 +779,7 @@ fn movement_look(kind: MovementKindDto) -> (IconName, &'static str, &'static str
             "Dépense",
             "dépense",
         ),
-        MovementKindDto::Income => (
-            IconName::Coins,
-            "bg-gain/15 text-gain",
-            "Revenu ponctuel",
-            "revenu",
-        ),
+        MovementKindDto::Income => (IconName::Coins, "bg-gain/15 text-gain", "Entrée", "revenu"),
         MovementKindDto::Charge => (
             IconName::Refresh,
             "bg-primary/15 text-primary-soft",

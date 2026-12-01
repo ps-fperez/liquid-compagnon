@@ -195,7 +195,7 @@ await click("Découvrir l'application");
 console.log("2. Tableau de bord vide");
 await waitForText("Patrimoine total");
 await waitForText("Ajoutez votre premier compte");
-await waitForText("Renseigner mon salaire"); // reste à dépenser sans revenu
+await waitForText("Saisir mon salaire"); // reste à dépenser sans entrée
 await shot("dashboard-vide");
 
 console.log("3. Création d'un Livret A");
@@ -232,19 +232,21 @@ await typePin("1234");
 await click("Déverrouiller");
 await waitForText("Patrimoine total");
 
-console.log("7. Budget : salaire, dépense en saisie rapide, charge fixe");
+console.log("7. Budget : salaire saisi en entrée, sortie en saisie rapide, charge fixe");
 const overflow = await overflowDuring(() => click("Budget"));
 if (overflow > 0) await fail(`la page déborde de ${overflow} px pendant la transition vers Budget`);
-await waitForText("Renseignez votre salaire net");
-await click("Ajouter mon salaire"); // ajout directement depuis la carte vide
-await fill("Salaire net mensuel (net à payer)", "3200");
-await click("Enregistrer");
+await waitForText("Aucune entrée ce mois-ci");
+await click("Ajouter mon salaire"); // ajout directement depuis la carte vide, type Salaire choisi
+await waitForText("Salaire du mois de");
+await fill("Montant", "3200");
+await click("Enregistrer l'entrée");
+await waitForText("Salaire de 3 200,00 € enregistrée");
 await waitForText("3 200,00 €");
 await click("Saisie rapide");
-await click("Dépense");
-await waitForText("Nouvelle dépense");
+await click("Sortie");
+await waitForText("Nouvelle sortie");
 // Saisie détaillée par une vraie frappe au clavier, libellé avant montant (ordre signalé en
-// recette) : aperçu du montant reconnu, catégorie sélectionnée, puis « Enregistrer la dépense ».
+// recette) : aperçu du montant reconnu, catégorie sélectionnée, puis « Enregistrer la sortie ».
 await click("Date et libellé");
 await focusField("Libellé (facultatif)");
 await typeText("Courses");
@@ -253,11 +255,11 @@ await typeText("42,50");
 await waitForText("= 42,50 €");
 await click("Alimentation"); // sélectionne seulement, en saisie détaillée
 await shot("depense-detaillee");
-await click("Enregistrer la dépense");
-await waitForText("Dépense de 42,50 € enregistrée"); // notification de succès
+await click("Enregistrer la sortie");
+await waitForText("Sortie de 42,50 € enregistrée"); // notification de succès
 // Libellé habituel : reprend libellé et catégorie, et enregistre en un geste.
 await click("Saisie rapide");
-await click("Dépense");
+await click("Sortie");
 await fill("Montant", "10");
 await waitForText("Habituelles");
 await click("Courses · Alimentation");
@@ -359,19 +361,18 @@ await click("Accueil");
 await sleep(500);
 if ((await bodyText()).includes("Clé Twelve Data absente ou invalide")) await fail("l'avertissement fermé est réapparu");
 
-console.log("12. Compte courant : solde de référence, dépense rattachée, découvert");
+console.log("12. Compte courant : solde saisi à la création, sortie rattachée, découvert");
 await click("Comptes");
 await click("Nouveau");
 await click("Compte courant");
+await fill("Solde actuel", "1000");
 await click("Créer le compte");
 await waitForText("Aucun mouvement depuis");
-await click("Mettre à jour le solde");
-await fill("Nouveau solde", "1000");
-await click("Enregistrer");
+await waitForText("Disponible après charges");
 await waitForText("1 000,00 €");
 await sleep(50); // la dépense est saisie strictement après la référence
 await click("Saisie rapide");
-await click("Dépense");
+await click("Sortie");
 await waitForText("Payé depuis");
 await fill("Montant", "20");
 await click("Alimentation"); // compte courant présélectionné : toujours trois gestes
@@ -385,10 +386,10 @@ const openChecking = () =>
 await click("Comptes");
 await waitForText("Compte courant");
 if (!(await openChecking())) await fail("compte courant introuvable dans la liste");
-await waitForText("Dernier solde saisi");
+await waitForText("Solde de départ");
 await waitForText("980,00 €"); // 1 000 − 20
 await shot("compte-courant");
-await click("Mettre à jour le solde");
+await click("Recaler le solde");
 await fill("Nouveau solde", "85,40");
 await evaluate(`(() => {
   const box = document.querySelector('[role="dialog"] input[type="checkbox"]');
@@ -501,13 +502,13 @@ await waitForText("Alimentation"); // où part l'argent
 await shot("reste-a-depenser-detail");
 await click("Fermer");
 await click("Saisie rapide");
-await click("Dépense");
+await click("Sortie");
 await fill("Montant", "18,40");
 await click("Alimentation");
-await waitForText("Dépense de 18,40\u00a0€ enregistrée");
+await waitForText("Sortie de 18,40\u00a0€ enregistrée");
 await shot("notification-annuler");
 await click("Annuler");
-await waitForText("Dépense annulée");
+await waitForText("Sortie annulée");
 await sleep(500);
 if ((await bodyText()).includes("18,40")) await fail("la dépense annulée est encore affichée");
 await click("Accueil");
@@ -543,54 +544,19 @@ await click("Accueil");
 await waitForText("Tout voir");
 await waitForText("Voyage au Japon");
 
-console.log("16. Bilan du mois : ouverture au déverrouillage, cartes, recalage, historique");
-// Une dépense du mois précédent : l'application « a servi » avant ce mois-ci.
-const previous = new Date(now.getFullYear(), now.getMonth() - 1, 15);
-const previousIso = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
-const categories = await invoke("list_categories", { include_archived: false });
-await invoke("save_expense", {
-  id: null,
-  amount: "35",
-  category_id: categories[0].id,
-  date: `${previousIso}-15`,
-  label: "Restaurant",
-  account_id: null,
-});
-await evaluate("window.__TAURI__.core.invoke('lock')");
-await evaluate("location.reload()");
-await sleep(1500);
-await waitForText("Saisissez votre code PIN");
-await typePin("1234");
-await click("Déverrouiller");
-const monthName = previous.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-const ofMonth = /^[aeiouéà]/.test(monthName) ? `d'${monthName}` : `de ${monthName}`;
-await waitForText(`Bilan ${ofMonth}`);
-await sleep(900); // fin du fondu et du défilement du montant
-await shot("bilan-premiere-carte");
-let guard = 0;
-while (!(await bodyText()).includes("repart à combien") && guard++ < 6) await tapRight();
-await waitForText("repart à combien ?");
-await waitForText("Déjà pris en compte");
-await shot("bilan-recalage");
-await fill("Solde de départ", "250");
-await click("C'est parti");
-await waitForText("C'est parti pour ce mois-ci");
-await waitForText("250,00\u00a0€");
-// Le bilan ne s'ouvre qu'une fois ; il reste consultable depuis l'accueil.
-await evaluate("window.__TAURI__.core.invoke('lock')");
-await evaluate("location.reload()");
-await sleep(1500);
-await typePin("1234");
-await click("Déverrouiller");
-await waitForText("Patrimoine total");
-await sleep(800);
-if ((await bodyText()).includes(`Bilan ${ofMonth}`)) await fail("le bilan s'est rouvert");
-await waitForText("Bilans du mois");
-await click(monthName);
-await waitForText(`Bilan ${ofMonth}`);
-await waitForText("dépensés", 12000); // les cartes défilent seules
-if ((await bodyText()).includes("repart à combien")) await fail("l'historique ne doit pas proposer le recalage");
-await click("Fermer le bilan");
+console.log("16. Entrée typée : prime du mois");
+await click("Saisie rapide");
+await click("Entrée");
+await waitForText("Nouvelle entrée");
+await click("Prime");
+await fill("Montant", "50");
+await click("Enregistrer l'entrée");
+await waitForText("Prime de 50,00 € enregistrée");
+await click("Budget");
+await waitForText("Autres entrées");
+await waitForText("+50,00 €");
+await shot("entree-prime");
+
 ws.close();
 if (errors.length > 0) {
   console.error(`ÉCHEC : ${errors.length} erreur(s) dans la WebView`);

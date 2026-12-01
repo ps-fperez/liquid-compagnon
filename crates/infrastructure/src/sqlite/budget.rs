@@ -1,6 +1,6 @@
 use lc_application::ports::{BudgetRepository, StorageResult};
 use lc_domain::budget::{
-    Category, Debit, Expense, OneOffIncome, Periodicity, RecurringCharge, SalaryEntry,
+    Category, Debit, Expense, IncomeKind, OneOffIncome, Periodicity, RecurringCharge, SalaryEntry,
 };
 use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, SalaryId};
 use rusqlite::{Connection, Params, Row, params};
@@ -108,8 +108,8 @@ impl BudgetRepository for SqliteBudgetRepository {
         self.db.read(|conn| {
             load(
                 conn,
-                "SELECT id, label, amount, date, account_id, recorded_at FROM one_off_incomes
-                 ORDER BY rowid",
+                "SELECT id, label, amount, date, account_id, recorded_at, kind, period
+                 FROM one_off_incomes ORDER BY rowid",
                 [],
                 |row| {
                     Ok((
@@ -122,10 +122,12 @@ impl BudgetRepository for SqliteBudgetRepository {
                         (
                             row.get::<_, Option<String>>(4)?,
                             row.get::<_, Option<String>>(5)?,
+                            row.get::<_, String>(6)?,
+                            row.get::<_, Option<String>>(7)?,
                         ),
                     ))
                 },
-                |((id, label, amount, on), (account, recorded_at))| {
+                |((id, label, amount, on), (account, recorded_at, kind, period))| {
                     Ok(domain(OneOffIncome::new(
                         IncomeId::from_uuid(uuid(&id)?),
                         domain(Label::new(&label))?,
@@ -133,7 +135,11 @@ impl BudgetRepository for SqliteBudgetRepository {
                         date(&on)?,
                     ))?
                     .linked_to(optional_account(account)?)
-                    .recorded(recorded_at.as_deref().map(datetime).transpose()?))
+                    .recorded(recorded_at.as_deref().map(datetime).transpose()?)
+                    .with_kind(
+                        income_kind(&kind)?,
+                        period.as_deref().map(month).transpose()?,
+                    ))
                 },
             )
         })
@@ -297,11 +303,12 @@ pub(crate) fn save_salary(conn: &Connection, salary: &SalaryEntry) -> StorageRes
 
 pub(crate) fn save_one_off_income(conn: &Connection, income: &OneOffIncome) -> StorageResult<()> {
     conn.execute(
-        "INSERT INTO one_off_incomes (id, label, amount, date, account_id, recorded_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "INSERT INTO one_off_incomes (id, label, amount, date, account_id, recorded_at, kind,
+             period)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET label = excluded.label, amount = excluded.amount,
              date = excluded.date, account_id = excluded.account_id,
-             recorded_at = excluded.recorded_at",
+             recorded_at = excluded.recorded_at, kind = excluded.kind, period = excluded.period",
         params![
             income.id().to_string(),
             income.label().as_str(),
@@ -309,10 +316,31 @@ pub(crate) fn save_one_off_income(conn: &Connection, income: &OneOffIncome) -> S
             income.date().to_string(),
             income.account().map(|a| a.to_string()),
             income.recorded_at().map(|at| at.to_rfc3339()),
+            income_kind_to_sql(income.kind()),
+            income.period().map(|m| m.to_string()),
         ],
     )
     .db()
     .map(drop)
+}
+
+fn income_kind_to_sql(kind: IncomeKind) -> &'static str {
+    match kind {
+        IncomeKind::Salary => "salary",
+        IncomeKind::Bonus => "bonus",
+        IncomeKind::Refund => "refund",
+        IncomeKind::Other => "other",
+    }
+}
+
+fn income_kind(raw: &str) -> StorageResult<IncomeKind> {
+    Ok(match raw {
+        "salary" => IncomeKind::Salary,
+        "bonus" => IncomeKind::Bonus,
+        "refund" => IncomeKind::Refund,
+        "other" => IncomeKind::Other,
+        other => return Err(corrupt(format!("type d'entrée inconnu « {other} »"))),
+    })
 }
 
 pub(crate) fn save_charge(conn: &Connection, charge: &RecurringCharge) -> StorageResult<()> {
@@ -430,7 +458,16 @@ mod tests {
             Money::new(dec!(1500.5)),
             NaiveDate::from_ymd_opt(2026, 12, 15).unwrap(),
         )
-        .unwrap();
+        .unwrap()
+        .with_kind(IncomeKind::Bonus, None);
+        let paid_salary = OneOffIncome::new(
+            IncomeId::generate(),
+            Label::new("Salaire").unwrap(),
+            Money::new(dec!(3412.50)),
+            NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
+        )
+        .unwrap()
+        .with_kind(IncomeKind::Salary, Some(Month::new(2026, 10).unwrap()));
         let charge = RecurringCharge::new(
             ChargeId::generate(),
             Label::new("Assurance").unwrap(),
@@ -452,11 +489,12 @@ mod tests {
 
         repo.save_salary(&salary).unwrap();
         repo.save_one_off_income(&bonus).unwrap();
+        repo.save_one_off_income(&paid_salary).unwrap();
         repo.save_charge(&charge).unwrap();
         repo.save_expense(&expense).unwrap();
 
         assert_eq!(repo.salaries().unwrap(), vec![salary.clone()]);
-        assert_eq!(repo.one_off_incomes().unwrap(), vec![bonus]);
+        assert_eq!(repo.one_off_incomes().unwrap(), vec![bonus, paid_salary]);
         assert_eq!(repo.charges().unwrap(), vec![charge]);
         assert_eq!(repo.expenses().unwrap(), vec![expense.clone()]);
         assert!(repo.delete_expense(expense.id()).unwrap());

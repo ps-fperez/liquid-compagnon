@@ -11,22 +11,21 @@ use lc_domain::{ExternalId, Label, Money, Month, TransferId};
 use crate::AppResult;
 use crate::ports::{AccountRepository, BudgetRepository, TransferRepository};
 
-/// Grand livre à la date `today` : dépenses et revenus rattachés, charges prélevées, virements.
+/// Grand livre à la date `today` : dépenses et entrées rattachées, virements (les charges fixes sont
+/// indicatives).
 pub(crate) fn build_ledger(
     budget: &dyn BudgetRepository,
     transfers: &dyn TransferRepository,
     today: NaiveDate,
 ) -> AppResult<Ledger> {
-    let (expenses, incomes, charges, transfers) = (
+    let (expenses, incomes, transfers) = (
         budget.expenses()?,
         budget.one_off_incomes()?,
-        budget.charges()?,
         transfers.transfers()?,
     );
     Ok(Ledger::build(&LedgerSources {
         expenses: &expenses,
         incomes: &incomes,
-        charges: &charges,
         transfers: &transfers,
         today,
     }))

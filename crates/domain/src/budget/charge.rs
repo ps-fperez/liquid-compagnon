@@ -102,6 +102,14 @@ impl RecurringCharge {
         dates
     }
 
+    /// Échéance de la charge dans `month`, si elle a un jour de prélèvement et tombe ce mois-là.
+    pub fn due_date_in(&self, month: Month) -> Option<NaiveDate> {
+        let debit = self.debit?;
+        let step = self.periodicity.months() as i32;
+        let active = month >= self.start && self.end.is_none_or(|end| month <= end);
+        (active && self.start.months_until(month) % step == 0).then(|| month.day(debit.day))
+    }
+
     pub fn id(&self) -> ChargeId {
         self.id
     }

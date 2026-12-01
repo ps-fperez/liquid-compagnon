@@ -22,13 +22,13 @@ pub fn QuickAddSheet(open: RwSignal<bool>) -> impl IntoView {
     view! {
         <BottomSheet open=open title="Saisie rapide">
             <div class="flex flex-col gap-2">
-                <button class="flex min-h-14 items-center gap-3 rounded-xl bg-surface-raised px-4 text-left" on:click=go("/budget?saisie=depense")>
-                    <Icon name=IconName::Receipt class="size-6 text-primary-soft" />
-                    <span class="font-medium">"Dépense"</span>
+                <button class="flex min-h-14 items-center gap-3 rounded-xl bg-surface-raised px-4 text-left" on:click=go("/budget?saisie=sortie")>
+                    <Icon name=IconName::ArrowOut class="size-6 text-loss" />
+                    <span class="font-medium">"Sortie"</span>
                 </button>
-                <button class="flex min-h-14 items-center gap-3 rounded-xl bg-surface-raised px-4 text-left" on:click=go("/budget?saisie=revenu")>
-                    <Icon name=IconName::Coins class="size-6 text-gain" />
-                    <span class="font-medium">"Revenu ponctuel"</span>
+                <button class="flex min-h-14 items-center gap-3 rounded-xl bg-surface-raised px-4 text-left" on:click=go("/budget?saisie=entree")>
+                    <Icon name=IconName::ArrowIn class="size-6 text-gain" />
+                    <span class="font-medium">"Entrée"</span>
                 </button>
                 <button class="flex min-h-14 items-center gap-3 rounded-xl bg-surface-raised px-4 text-left" on:click=go("/comptes?saisie=virement")>
                     <Icon name=IconName::Transfer class="size-6 text-primary-soft" />

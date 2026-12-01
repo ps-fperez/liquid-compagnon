@@ -7,6 +7,9 @@ pub struct BudgetSummaryDto {
     /// `AAAA-MM`
     pub month: String,
     pub salary: Decimal,
+    /// Aucune entrée Salaire pour ce mois : salaire du dernier mois saisi.
+    #[serde(default)]
+    pub salary_estimated: bool,
     pub one_off_incomes: Decimal,
     pub total_income: Decimal,
     pub fixed_charges: Decimal,
@@ -83,6 +86,40 @@ pub struct OneOffIncomeDto {
     /// Compte courant crédité.
     #[serde(default)]
     pub account_id: Option<String>,
+    #[serde(default)]
+    pub kind: IncomeKindDto,
+    /// Mois d'attribution `AAAA-MM` (toujours présent pour un salaire).
+    #[serde(default)]
+    pub period: Option<String>,
+}
+
+/// Type d'une entrée d'argent.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IncomeKindDto {
+    Salary,
+    Bonus,
+    Refund,
+    #[default]
+    Other,
+}
+
+impl IncomeKindDto {
+    pub const ALL: [IncomeKindDto; 4] = [
+        IncomeKindDto::Salary,
+        IncomeKindDto::Bonus,
+        IncomeKindDto::Refund,
+        IncomeKindDto::Other,
+    ];
+
+    pub const fn label(&self) -> &'static str {
+        match self {
+            IncomeKindDto::Salary => "Salaire",
+            IncomeKindDto::Bonus => "Prime",
+            IncomeKindDto::Refund => "Remboursement",
+            IncomeKindDto::Other => "Autre",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +211,11 @@ pub struct OneOffIncomeInput {
     /// Compte courant crédité, le cas échéant.
     #[serde(default)]
     pub account_id: Option<String>,
+    #[serde(default)]
+    pub kind: IncomeKindDto,
+    /// Mois d'attribution `AAAA-MM` d'un salaire (le mois de la date par défaut).
+    #[serde(default)]
+    pub period: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

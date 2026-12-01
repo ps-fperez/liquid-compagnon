@@ -195,13 +195,13 @@ pub fn ExpenseSheet(
         run_action(busy, error, api::save_expense(input), move |id: String| {
             if editing {
                 toast::success(format!(
-                    "Dépense modifiée : {}",
+                    "Sortie modifiée : {}",
                     format::amount(parsed_amount)
                 ));
             } else {
                 toast::success_with_undo(
-                    format!("Dépense de {} enregistrée", format::amount(parsed_amount)),
-                    undo(api::delete_expense, id, "Dépense annulée", on_saved),
+                    format!("Sortie de {} enregistrée", format::amount(parsed_amount)),
+                    undo(api::delete_expense, id, "Sortie annulée", on_saved),
                 );
             }
             // Une nouvelle saisie repart d'une feuille vide.
@@ -225,7 +225,7 @@ pub fn ExpenseSheet(
             error,
             api::delete_expense(IdInput { id }),
             move |()| {
-                toast::success("Dépense supprimée");
+                toast::success("Sortie supprimée");
                 open.set(false);
                 on_saved.run(());
             },
@@ -304,7 +304,7 @@ pub fn ExpenseSheet(
     };
 
     view! {
-        <BottomSheet open=open title=if editing { "Dépense" } else { "Nouvelle dépense" }>
+        <BottomSheet open=open title=if editing { "Sortie" } else { "Nouvelle sortie" }>
             <div class="flex flex-col gap-4">
                 <Field
                     label="Montant"
@@ -384,7 +384,7 @@ pub fn ExpenseSheet(
                         }
                     >
                         <Busy busy=busy />
-                        {if editing { "Enregistrer" } else { "Enregistrer la dépense" }}
+                        {if editing { "Enregistrer" } else { "Enregistrer la sortie" }}
                     </button>
                 </Show>
                 {editing.then(|| view! {

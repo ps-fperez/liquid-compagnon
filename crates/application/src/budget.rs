@@ -6,8 +6,8 @@ use std::sync::Arc;
 use chrono::{DateTime, NaiveDate, Utc};
 use lc_domain::account::{Account, AccountType};
 use lc_domain::budget::{
-    BudgetCalculator, Category, Debit, Expense, OneOffIncome, Periodicity, RecurringCharge,
-    SalaryEntry, SpendingAllowance,
+    BudgetCalculator, Category, Debit, Expense, IncomeKind, OneOffIncome, Periodicity,
+    RecurringCharge, SalaryEntry, SpendingAllowance,
 };
 use lc_domain::{
     AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Label, Money, Month, SalaryId, defaults,
@@ -21,6 +21,8 @@ use crate::{AppError, AppResult};
 pub struct BudgetSummary {
     pub month: Month,
     pub salary: Money,
+    /// Aucune entrée Salaire pour ce mois : le salaire est celui du dernier mois saisi.
+    pub salary_estimated: bool,
     pub one_off_incomes: Money,
     pub total_income: Money,
     pub fixed_charges: Money,
@@ -54,6 +56,18 @@ pub struct ExpenseList {
     pub category: Option<CategoryId>,
     pub items: Vec<Expense>,
     pub total: Money,
+}
+
+/// Entrée d'argent : libellé, montant, date, compte courant crédité, type et mois d'attribution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IncomeInput {
+    pub label: String,
+    pub amount: Money,
+    pub date: NaiveDate,
+    pub account: Option<AccountId>,
+    pub kind: IncomeKind,
+    /// Mois budgétaire (prérempli au mois courant pour un salaire).
+    pub period: Option<Month>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +126,7 @@ pub(crate) fn summarize(
     Ok(BudgetSummary {
         month,
         salary: calculator.salary_for(month),
+        salary_estimated: calculator.salary_is_estimated(month),
         one_off_incomes: calculator.one_off_incomes_for(month),
         total_income: calculator.total_income_for(month),
         fixed_charges: calculator.fixed_charges_for(month),
@@ -256,6 +271,30 @@ impl BudgetUseCases {
         date: NaiveDate,
         account: Option<AccountId>,
     ) -> AppResult<IncomeId> {
+        self.save_income(
+            id,
+            IncomeInput {
+                label: label.to_string(),
+                amount,
+                date,
+                account,
+                kind: IncomeKind::Other,
+                period: None,
+            },
+        )
+    }
+
+    /// Entrée d'argent typée (spec checking-register) : un salaire est attribué à un mois.
+    pub fn save_income(&self, id: Option<IncomeId>, input: IncomeInput) -> AppResult<IncomeId> {
+        let IncomeInput {
+            label,
+            amount,
+            date,
+            account,
+            kind,
+            period,
+        } = input;
+        let label = label.as_str();
         let existing = match id {
             Some(id) => Some(
                 self.repo
@@ -278,7 +317,8 @@ impl BudgetUseCases {
             date,
         )?
         .linked_to(account)
-        .recorded(recorded_at);
+        .recorded(recorded_at)
+        .with_kind(kind, period);
         self.repo.save_one_off_income(&income)?;
         Ok(income.id())
     }
@@ -289,7 +329,7 @@ impl BudgetUseCases {
 
     pub fn one_off_incomes(&self, month: Month) -> AppResult<Vec<OneOffIncome>> {
         let mut incomes = self.repo.one_off_incomes()?;
-        incomes.retain(|income| income.month() == month);
+        incomes.retain(|income| income.budget_month() == month);
         incomes.sort_by_key(|income| std::cmp::Reverse(income.date()));
         Ok(incomes)
     }
@@ -854,5 +894,38 @@ mod tests {
             budget.delete_expense(ExpenseId::generate()),
             Err(AppError::NotFound("Dépense"))
         );
+    }
+
+    // Spec checking-register : « Salaire d'octobre versé le 29 septembre », « Mois sans salaire
+    // saisi »
+    #[test]
+    fn typed_salary_entries_drive_the_budget() {
+        let env = TestEnv::new();
+        let budget = ready(&env);
+        let october = month(2026, 10);
+        budget
+            .save_income(
+                None,
+                IncomeInput {
+                    label: "Salaire".into(),
+                    amount: Money::new(dec!(3412.50)),
+                    date: NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
+                    account: None,
+                    kind: IncomeKind::Salary,
+                    period: Some(october),
+                },
+            )
+            .unwrap();
+
+        let summary = budget.summary(Some(october)).unwrap();
+        assert_eq!(summary.salary, Money::new(dec!(3412.50)));
+        assert!(!summary.salary_estimated);
+        assert_eq!(summary.one_off_incomes, Money::ZERO);
+
+        let november = budget.summary(Some(month(2026, 11))).unwrap();
+        assert_eq!(november.salary, Money::new(dec!(3412.50)));
+        assert!(november.salary_estimated);
+        let saved = budget.one_off_incomes(october).unwrap();
+        assert_eq!(saved[0].kind(), IncomeKind::Salary);
     }
 }

@@ -16,7 +16,7 @@ use crate::ports::{
 };
 
 /// Version du format d'export produit par cette version de l'application.
-pub const SCHEMA_VERSION: u32 = 4;
+pub const SCHEMA_VERSION: u32 = 5;
 
 /// Résumé d'un import réussi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +158,19 @@ mod tests {
         let category = budget.categories(false).unwrap()[0].id();
         budget
             .upsert_salary(None, Month::new(2026, 1).unwrap(), Money::new(dec!(3200)))
+            .unwrap();
+        budget
+            .save_income(
+                None,
+                crate::budget::IncomeInput {
+                    label: "Salaire".into(),
+                    amount: Money::new(dec!(3412.50)),
+                    date: env.clock.today(),
+                    account: None,
+                    kind: lc_domain::budget::IncomeKind::Salary,
+                    period: Some(Month::new(2026, 11).unwrap()),
+                },
+            )
             .unwrap();
         budget
             .upsert_one_off_income(
@@ -357,6 +370,10 @@ mod tests {
             source.budget_repo.expenses().unwrap()
         );
         assert_eq!(
+            target.budget_repo.one_off_incomes().unwrap(),
+            source.budget_repo.one_off_incomes().unwrap()
+        );
+        assert_eq!(
             target.budget_repo.charges().unwrap(),
             source.budget_repo.charges().unwrap()
         );
@@ -410,7 +427,7 @@ mod tests {
 
         assert!(!json.contains("secret-key"));
         assert!(!json.contains(&env.settings.pin_hash().unwrap().unwrap()));
-        assert!(json.contains("\"schema_version\":4"));
+        assert!(json.contains("\"schema_version\":5"));
         assert_eq!(
             env.settings.last_export_at().unwrap(),
             Some(env.clock.now())

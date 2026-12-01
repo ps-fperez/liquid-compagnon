@@ -7,6 +7,7 @@ use crate::components::Busy;
 use crate::components::style::{BTN_PRIMARY, LABEL};
 use crate::components::toast;
 use crate::components::{BottomSheet, Field};
+use crate::format;
 use crate::util::{ACCOUNT_COLORS, run_action};
 
 /// Couleur proposée par défaut pour chaque type (palette « Purple Electro »).
@@ -70,6 +71,18 @@ fn type_hint(account_type: AccountTypeDto) -> &'static str {
     }
 }
 
+/// Comptes dont le solde se saisit (les autres se valorisent par positions ou fonds).
+fn has_balance(account_type: AccountTypeDto) -> bool {
+    matches!(
+        account_type,
+        AccountTypeDto::Checking
+            | AccountTypeDto::LivretA
+            | AccountTypeDto::Ldds
+            | AccountTypeDto::Livret
+            | AccountTypeDto::AssuranceVie
+    )
+}
+
 #[component]
 pub fn CreateAccountSheet(open: RwSignal<bool>) -> impl IntoView {
     // Copiable (contrairement à la fonction de navigation) : le contenu de la feuille peut être
@@ -78,6 +91,8 @@ pub fn CreateAccountSheet(open: RwSignal<bool>) -> impl IntoView {
     let account_type = RwSignal::new(AccountTypeDto::LivretA);
     let name = RwSignal::new(AccountTypeDto::LivretA.label().to_string());
     let color = RwSignal::new(default_color(AccountTypeDto::LivretA).to_string());
+    // Solde actuel, saisi une fois à la création (spec checking-register : « Création »).
+    let balance = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);
 
@@ -94,10 +109,21 @@ pub fn CreateAccountSheet(open: RwSignal<bool>) -> impl IntoView {
     };
 
     let submit = move |_| {
+        let raw_balance = balance.get_untracked();
+        let initial_balance =
+            if has_balance(account_type.get_untracked()) && !raw_balance.trim().is_empty() {
+                match format::parse_decimal(&raw_balance) {
+                    Ok(value) => Some(value),
+                    Err(message) => return error.set(Some(message)),
+                }
+            } else {
+                None
+            };
         let input = NewAccountInput {
             name: name.get_untracked(),
             account_type: account_type.get_untracked(),
             color: Some(color.get_untracked()),
+            initial_balance,
         };
         run_action(
             busy,
@@ -142,6 +168,19 @@ pub fn CreateAccountSheet(open: RwSignal<bool>) -> impl IntoView {
                     <p class="text-xs text-muted">{move || type_hint(account_type.get())}</p>
                 </div>
                 <Field label="Nom" value=name placeholder="PEA Bourso" />
+                <Show when=move || has_balance(account_type.get())>
+                    <Field
+                        label="Solde actuel"
+                        value=balance
+                        input_mode="decimal"
+                        suffix="€"
+                        hint=Signal::derive(move || Some(if account_type.get() == AccountTypeDto::Checking {
+                            "Saisi une fois : ensuite, vos entrées et sorties le font évoluer.".to_string()
+                        } else {
+                            "Facultatif, modifiable ensuite.".to_string()
+                        }))
+                    />
+                </Show>
                 <ColorPicker selected=color />
                 <p class="min-h-5 text-sm text-loss" role="alert">{move || error.get()}</p>
                 <button class=BTN_PRIMARY disabled=move || busy.get() on:click=submit><Busy busy=busy />"Créer le compte"</button>

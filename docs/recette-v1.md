@@ -228,6 +228,18 @@ Légende de couverture :
 | Compte perso à 250 € / Mois suivant | dom : `previous_start_balance_is_suggested` · app : `start_of_month_resets_the_checking_account` · e2e 16 | [ ] Recalage à 250 € après les virements du 1er |
 | Revoir un mois | e2e 16 | [ ] Bilans passés depuis Évolution |
 | Sauvegarde v4 | app : `export_then_import_restores_identical_data` · infra : `goals_and_reviews_roundtrip` | — |
+## Compte courant en registre (checking-register, indicative-charges, v0.4)
+
+| Scénario | Couverture automatique | Téléphone |
+|---|---|---|
+| Salaire d'octobre versé le 29 septembre | dom : `salary_counts_in_its_attributed_month` · app : `typed_salary_entries_drive_the_budget` · infra : roundtrip SQLite | [ ] Salaire saisi le 29, compté le mois suivant |
+| Mois sans salaire saisi | dom : `salary_comes_from_entries_then_estimate_then_legacy` · app : `typed_salary_entries_drive_the_budget` | [ ] « Salaire (estimé) » en début de mois |
+| Sorties | e2e 7, 12 | — |
+| Création avec solde | e2e 12 | [ ] Plus aucune invite de solde |
+| Abonnement du 5 / Disponible | dom : ledger sans charges · app : `charges_are_indicative_and_listed_until_their_day` · e2e 12 | [ ] Disponible après charges cohérent |
+| Entrée typée | e2e 16 | — |
+| Sauvegarde v5 | app : `export_then_import_restores_identical_data` | — |
+
 ## Anomalies
 | # | Écran | Description | Statut |
 |---|---|---|---|

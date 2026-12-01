@@ -1,7 +1,7 @@
 //! Revenus, charges, dépenses et catégories.
 
 use lc_application::budget::{
-    ChargeInput as UseCaseChargeInput, ExpenseInput as UseCaseExpenseInput,
+    ChargeInput as UseCaseChargeInput, ExpenseInput as UseCaseExpenseInput, IncomeInput,
 };
 use lc_domain::budget::Debit;
 use lc_domain::{AccountId, CategoryId, ChargeId, ExpenseId, IncomeId, Money, SalaryId};
@@ -159,12 +159,16 @@ pub async fn upsert_one_off_income(
     blocking(unlocked(&state)?, move |services| {
         let income_id = services
             .budget
-            .upsert_one_off_income(
+            .save_income(
                 optional_id(input.id.as_deref(), IncomeId::from_uuid)?,
-                &input.label,
-                Money::new(input.amount),
-                input.date,
-                optional_id(input.account_id.as_deref(), AccountId::from_uuid)?,
+                IncomeInput {
+                    label: input.label,
+                    amount: Money::new(input.amount),
+                    date: input.date,
+                    account: optional_id(input.account_id.as_deref(), AccountId::from_uuid)?,
+                    kind: mapping::income_kind(input.kind),
+                    period: input.period.as_deref().map(month).transpose()?,
+                },
             )
             .map_err(app_error)?;
         Ok(income_id.to_string())

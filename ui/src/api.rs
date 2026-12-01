@@ -125,7 +125,6 @@ commands_without_input! {
     take_manual_snapshot -> ();
     get_projection -> ProjectionDto;
     // Budget
-    salary_history -> Vec<SalaryDto>;
     list_charges -> Vec<ChargeDto>;
     checking_accounts -> Vec<AccountOptionDto>;
     /// Télécharge, vérifie et ouvre l'installeur Android (progression : update-progress).
@@ -133,11 +132,8 @@ commands_without_input! {
     expense_suggestions -> Vec<LabelSuggestionDto>;
     // Virements
     list_external_accounts -> Vec<ExternalAccountDto>;
-    // Objectifs et bilan du mois
+    // Objectifs
     list_goals -> Vec<GoalDto>;
-    /// Bilan du mois précédent s'il n'a jamais été présenté (marqué comme vu).
-    pending_review -> Option<ReviewDto>;
-    review_months -> Vec<String>;
 }
 
 commands_with_input! {
@@ -181,13 +177,10 @@ commands_with_input! {
     create_external_account(NameInput) -> String;
     rename_external_account(RenameInput) -> ();
     delete_external_account(IdInput) -> ();
-    // Objectifs et bilan du mois
+    // Objectifs
     /// Renvoie l'identifiant de l'objectif.
     save_goal(GoalInput) -> String;
     delete_goal(IdInput) -> ();
-    get_review(MonthInput) -> ReviewDto;
-    /// Recale le premier compte courant au solde de départ du mois.
-    start_month(StartMonthInput) -> ();
     // Budget
     budget_summary(MonthInput) -> BudgetSummaryDto;
     list_categories(IncludeArchivedInput) -> Vec<CategoryDto>;
@@ -195,8 +188,6 @@ commands_with_input! {
     archive_category(IdInput) -> ();
     unarchive_category(IdInput) -> ();
     delete_category(IdInput) -> ();
-    upsert_salary(SalaryInput) -> String;
-    delete_salary(IdInput) -> ();
     list_one_off_incomes(MonthInput) -> Vec<OneOffIncomeDto>;
     upsert_one_off_income(OneOffIncomeInput) -> String;
     delete_one_off_income(IdInput) -> ();

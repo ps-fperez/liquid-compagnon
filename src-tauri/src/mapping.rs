@@ -3,18 +3,18 @@
 
 use std::collections::HashMap;
 
+use lc_application::accounts::UpcomingCharge;
 use lc_application::budget::{BudgetSummary, ExpenseList};
 use lc_application::dashboard::{Dashboard, Variation};
 use lc_application::goals::GoalProgress;
 use lc_application::pricing::PricingIssue;
 use lc_application::projection::ProjectionReport;
-use lc_application::review::{MonthReport, StartPrompt};
 use lc_domain::account::{
     Account, AccountKind, AccountType, AssetRef, CurrencyCode, QuoteSource, Scenario, ScenarioRates,
 };
 use lc_domain::budget::{
-    Category, Expense, OneOffIncome, Pace, Period, Periodicity, RecurringCharge, SalaryEntry,
-    SpendingAllowance,
+    Category, Expense, IncomeKind, OneOffIncome, Pace, Period, Periodicity, RecurringCharge,
+    SalaryEntry, SpendingAllowance,
 };
 use lc_domain::goal::GoalStatus;
 use lc_domain::ledger::{Movement, MovementKind};
@@ -22,7 +22,7 @@ use lc_domain::transfer::{Endpoint, ExternalAccount, Schedule, Transfer};
 use lc_domain::valuation::{
     AccountValuation, FundValuation, NavKind, PositionValuation, Provenance,
 };
-use lc_domain::{AccountId, CategoryId, Decimal, ExternalId, Money, Month, Rate, Uuid};
+use lc_domain::{AccountId, Decimal, ExternalId, Money, Month, Rate, Uuid};
 use lc_shared_dto::*;
 
 use crate::error::{CommandResult, app_error, invalid};
@@ -185,6 +185,7 @@ pub fn budget_summary_dto(summary: &BudgetSummary, categories: &[Category]) -> B
     BudgetSummaryDto {
         month: summary.month.to_string(),
         salary: summary.salary.amount(),
+        salary_estimated: summary.salary_estimated,
         one_off_incomes: summary.one_off_incomes.amount(),
         total_income: summary.total_income.amount(),
         fixed_charges: summary.fixed_charges.amount(),
@@ -386,6 +387,7 @@ pub fn account_dto(account: &Account, valuation: &AccountValuation, names: &Name
             reference_balance: d.reference_balance().amount(),
             reference_on: d.reference_on(),
             movements: movements(),
+            upcoming_charges: Vec::new(),
         },
         AccountKind::EmployeeSavings(_) => AccountDetailsDto::EmployeeSavings {
             funds: valuation
@@ -498,6 +500,34 @@ pub fn one_off_income_dto(income: &OneOffIncome) -> OneOffIncomeDto {
         amount: income.amount().amount(),
         date: income.date(),
         account_id: income.account().map(|id| id.to_string()),
+        kind: income_kind_dto(income.kind()),
+        period: income.period().map(|m| m.to_string()),
+    }
+}
+
+pub fn income_kind_dto(kind: IncomeKind) -> IncomeKindDto {
+    match kind {
+        IncomeKind::Salary => IncomeKindDto::Salary,
+        IncomeKind::Bonus => IncomeKindDto::Bonus,
+        IncomeKind::Refund => IncomeKindDto::Refund,
+        IncomeKind::Other => IncomeKindDto::Other,
+    }
+}
+
+pub fn income_kind(dto: IncomeKindDto) -> IncomeKind {
+    match dto {
+        IncomeKindDto::Salary => IncomeKind::Salary,
+        IncomeKindDto::Bonus => IncomeKind::Bonus,
+        IncomeKindDto::Refund => IncomeKind::Refund,
+        IncomeKindDto::Other => IncomeKind::Other,
+    }
+}
+
+pub fn upcoming_charge_dto(charge: &UpcomingCharge) -> UpcomingChargeDto {
+    UpcomingChargeDto {
+        label: charge.label.to_string(),
+        amount: charge.amount.amount(),
+        date: charge.date,
     }
 }
 
@@ -613,65 +643,6 @@ pub fn goal_dto(progress: &GoalProgress, accounts: &[Account]) -> GoalDto {
     }
 }
 
-fn category_name(categories: &[Category], id: CategoryId) -> String {
-    categories
-        .iter()
-        .find(|c| c.id() == id)
-        .map_or_else(String::new, |c| c.name().to_string())
-}
-
-pub fn month_report_dto(report: &MonthReport, categories: &[Category]) -> MonthReportDto {
-    MonthReportDto {
-        month: report.month.to_string(),
-        saved: report.saved.amount(),
-        previous_saved: report.previous_saved.map(|m| m.amount()),
-        received: report.received.amount(),
-        one_off_incomes: report.one_off_incomes.amount(),
-        fixed_charges: report.fixed_charges.amount(),
-        expenses: report.expenses.amount(),
-        external_out: report.external_out.amount(),
-        top_categories: report
-            .top_categories
-            .iter()
-            .map(|(id, amount)| CategoryAmountDto {
-                id: id.to_string(),
-                name: category_name(categories, *id),
-                amount: amount.amount(),
-            })
-            .collect(),
-        biggest_increase: report
-            .biggest_increase
-            .map(|(id, percent)| (category_name(categories, id), percent)),
-        wealth_end: report.wealth_end.map(|m| m.amount()),
-        wealth_change: report.wealth_change.map(|m| m.amount()),
-        wealth_change_percent: report.wealth_change_percent,
-        goals: report
-            .goals
-            .iter()
-            .map(|g| GoalMonthDto {
-                name: g.name.to_string(),
-                percent: g.percent,
-                previous_percent: g.previous_percent,
-            })
-            .collect(),
-    }
-}
-
-pub fn start_prompt_dto(prompt: &StartPrompt) -> StartPromptDto {
-    StartPromptDto {
-        account_name: prompt.account_name.to_string(),
-        suggested: prompt.suggested.amount(),
-        included: prompt
-            .included
-            .iter()
-            .map(|t| IncludedTransferDto {
-                counterpart: t.counterpart.clone(),
-                amount: t.amount.amount(),
-                date: t.date,
-            })
-            .collect(),
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;

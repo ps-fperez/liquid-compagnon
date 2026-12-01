@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use leptos_router::components::A;
 use leptos_router::hooks::use_params_map;
 
-use super::checking::{CheckingDetails, checking_gauge};
+use super::checking::{CheckingDetails, available_after_charges};
 use super::pei::PeiDetails;
 use super::savings::SavingsDetails;
 use super::securities::SecuritiesDetails;
@@ -107,6 +107,7 @@ fn AccountView(account: AccountDto, on_saved: Callback<()>) -> impl IntoView {
             reference_balance,
             reference_on,
             movements,
+            upcoming_charges,
         } => (
             view! {
                 <CheckingDetails
@@ -115,6 +116,7 @@ fn AccountView(account: AccountDto, on_saved: Callback<()>) -> impl IntoView {
                     reference_balance=reference_balance
                     reference_on=reference_on
                     movements=movements
+                    upcoming_charges=upcoming_charges
                     on_saved=on_saved
                 />
             }
@@ -132,11 +134,10 @@ fn AccountView(account: AccountDto, on_saved: Callback<()>) -> impl IntoView {
 
     let hero_extra = match &account.details {
         AccountDetailsDto::Checking {
-            reference_balance,
-            reference_on,
-            movements,
             balance,
-        } => Some(checking_gauge(*balance, *reference_balance, *reference_on, movements).into_any()),
+            upcoming_charges,
+            ..
+        } => Some(available_after_charges(*balance, upcoming_charges).into_any()),
         AccountDetailsDto::Savings {
             balance,
             deposit_ceiling: Some(ceiling),

@@ -15,7 +15,6 @@ pub use accounts::{AccountDetailPage, AccountsPage};
 pub use budget::BudgetPage;
 pub use dashboard::DashboardPage;
 pub use gallery::Gallery;
-pub use goals::GoalRing;
 pub use lock::{LockScreen, SetupPin};
 pub use placeholders::NotFound;
 pub use projection::ProjectionPage;

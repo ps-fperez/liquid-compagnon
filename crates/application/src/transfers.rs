@@ -395,9 +395,9 @@ mod tests {
         assert!(transfers.transfers().unwrap()[0].from().is_external());
     }
 
-    // Spec scheduled-debits : « Abonnement prélevé »
+    // Spec indicative-charges : « Abonnement du 5 » et « Disponible »
     #[test]
-    fn debited_charge_lowers_the_checking_balance_after_its_day() {
+    fn charges_are_indicative_and_listed_until_their_day() {
         use crate::budget::ChargeInput;
         use lc_domain::budget::{Debit, Periodicity};
 
@@ -428,10 +428,23 @@ mod tests {
                 },
             )
             .unwrap();
-        assert_eq!(value(&env, checking), Money::new(dec!(250)), "avant le 5");
+        env.clock.set_date(first + Duration::days(2));
+        let upcoming = env.accounts().upcoming_charges(checking).unwrap();
+        assert_eq!(upcoming.len(), 1, "le 3 : l'abonnement du 5 est à venir");
+        assert_eq!(upcoming[0].amount, Money::new(dec!(15.99)));
 
         env.clock.set_date(first + Duration::days(5));
-        assert_eq!(value(&env, checking), Money::new(dec!(234.01)));
+        assert_eq!(
+            value(&env, checking),
+            Money::new(dec!(250)),
+            "le solde ne bouge pas"
+        );
+        assert!(
+            env.accounts()
+                .upcoming_charges(checking)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     // Spec account-transfers : « Sortie vers le compte joint » (budget) et projection annuelle

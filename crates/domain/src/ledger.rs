@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, NaiveDate, Utc};
 
-use crate::budget::{Expense, OneOffIncome, RecurringCharge};
+use crate::budget::{Expense, OneOffIncome};
 use crate::transfer::{Endpoint, Transfer};
 use crate::{AccountId, Money};
 
@@ -102,11 +102,11 @@ impl Movement {
     }
 }
 
-/// Sources du grand livre, avec la date du jour : seules les échéances passées sont comptées.
+/// Sources du grand livre, avec la date du jour : seules les échéances passées sont comptées. Les
+/// charges fixes n'y figurent pas : elles sont indicatives (spec indicative-charges).
 pub struct LedgerSources<'a> {
     pub expenses: &'a [Expense],
     pub incomes: &'a [OneOffIncome],
-    pub charges: &'a [RecurringCharge],
     pub transfers: &'a [Transfer],
     pub today: NaiveDate,
 }
@@ -142,22 +142,6 @@ impl Ledger {
                     income.date(),
                     Timing::Recorded(at),
                     Some(income.label().to_string()),
-                    None,
-                );
-            }
-        }
-        for charge in sources.charges {
-            let Some(debit) = charge.debit() else {
-                continue;
-            };
-            for date in charge.due_dates_until(sources.today) {
-                ledger.push(
-                    debit.account,
-                    MovementKind::Charge,
-                    charge.amount(),
-                    date,
-                    Timing::Scheduled,
-                    Some(charge.label().to_string()),
                     None,
                 );
             }
@@ -228,9 +212,9 @@ impl Ledger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::budget::{Debit, Periodicity};
+
     use crate::transfer::Schedule;
-    use crate::{CategoryId, ChargeId, ExternalId, Label, Month, TransferId};
+    use crate::{ExternalId, Month, TransferId};
     use chrono::TimeZone;
     use rust_decimal_macros::dec;
 
@@ -244,29 +228,6 @@ mod tests {
 
     fn eur(amount: rust_decimal::Decimal) -> Money {
         Money::new(amount)
-    }
-
-    fn charge(
-        label: &str,
-        amount: rust_decimal::Decimal,
-        account: AccountId,
-        debit_day: u8,
-    ) -> RecurringCharge {
-        RecurringCharge::new(
-            ChargeId::generate(),
-            Label::new(label).unwrap(),
-            eur(amount),
-            CategoryId::generate(),
-            Periodicity::Monthly,
-            Month::new(2026, 1).unwrap(),
-            None,
-        )
-        .unwrap()
-        .with_debit(Some(Debit {
-            account,
-            day: debit_day,
-        }))
-        .unwrap()
     }
 
     fn transfer(
@@ -289,12 +250,12 @@ mod tests {
         .unwrap()
     }
 
-    // Spec scheduled-debits : « Abonnement prélevé » ; account-transfers : « Fil du compte courant »
+    // Spec account-transfers : « Fil du compte courant » ; indicative-charges : les charges fixes
+    // ne font plus partie du grand livre.
     #[test]
-    fn checking_follows_debits_and_transfers_after_the_reference() {
+    fn checking_follows_transfers_after_the_reference() {
         let checking = AccountId::generate();
         let ldds = AccountId::generate();
-        let charges = [charge("Sosh", dec!(15.99), checking, 5)];
         let transfers = [
             // Virement mensuel du 1er : déjà passé quand le solde est saisi le 1er.
             transfer(
@@ -320,7 +281,6 @@ mod tests {
         let ledger = Ledger::build(&LedgerSources {
             expenses: &[],
             incomes: &[],
-            charges: &charges,
             transfers: &transfers,
             today: day(21),
         });
@@ -328,9 +288,9 @@ mod tests {
 
         let statement = reference.statement(ledger.movements(checking));
 
-        assert_eq!(statement.balance, eur(dec!(334.01)), "250 − 15,99 + 100");
+        assert_eq!(statement.balance, eur(dec!(350)), "250 + 100");
+        assert_eq!(statement.movements.len(), 1);
         assert_eq!(statement.movements[0].kind, MovementKind::TransferIn);
-        assert_eq!(statement.movements[1].label.as_deref(), Some("Sosh"));
     }
 
     // Spec account-transfers : « Virement déjà inclus dans le solde saisi »
@@ -352,7 +312,6 @@ mod tests {
         let ledger = Ledger::build(&LedgerSources {
             expenses: &[],
             incomes: &[],
-            charges: &[],
             transfers: &[monthly],
             today: day(21),
         });
@@ -377,12 +336,21 @@ mod tests {
     #[test]
     fn future_occurrences_are_not_counted_yet() {
         let checking = AccountId::generate();
-        let charges = [charge("Ionos", dec!(7.20), checking, 25)];
+        let monthly = transfer(
+            Endpoint::Account(checking),
+            Endpoint::External(ExternalId::generate()),
+            dec!(7.20),
+            Schedule::Monthly {
+                day: 25,
+                from: Month::new(2026, 1).unwrap(),
+                until: None,
+            },
+            at(1, 7),
+        );
         let ledger = Ledger::build(&LedgerSources {
             expenses: &[],
             incomes: &[],
-            charges: &charges,
-            transfers: &[],
+            transfers: &[monthly],
             today: day(21),
         });
         assert!(ledger.movements(checking).iter().all(|m| m.date <= day(21)));

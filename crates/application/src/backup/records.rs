@@ -1,4 +1,5 @@
-//! Format d'échange de la sauvegarde (version 4 : objectifs d'épargne et bilans du mois ;
+//! Format d'échange de la sauvegarde (version 5 : type et mois d'attribution des entrées ;
+//! version 4 : objectifs d'épargne et bilans du mois ;
 //! version 3 : virements, comptes hors patrimoine,
 //! prélèvements des charges, livrets génériques ; version 2 : compte courant) et conversion depuis/vers le domaine.
 //!
@@ -15,7 +16,7 @@ use lc_domain::account::{
     SavingsProduct, ScenarioRates, SecuritiesDetails, SecuritiesProduct,
 };
 use lc_domain::budget::{
-    Category, Debit, Expense, OneOffIncome, Periodicity, RecurringCharge, SalaryEntry,
+    Category, Debit, Expense, IncomeKind, OneOffIncome, Periodicity, RecurringCharge, SalaryEntry,
 };
 use lc_domain::goal::SavingsGoal;
 use lc_domain::ledger::BalanceReference;
@@ -101,6 +102,21 @@ pub struct OneOffIncomeRecord {
     pub account_id: Option<Uuid>,
     #[serde(default)]
     pub recorded_at: Option<DateTime<Utc>>,
+    /// Type de l'entrée et mois d'attribution (absents avant la version 5).
+    #[serde(default)]
+    pub kind: IncomeKindRecord,
+    #[serde(default)]
+    pub period: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IncomeKindRecord {
+    Salary,
+    Bonus,
+    Refund,
+    #[default]
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -349,6 +365,13 @@ impl FullDataset {
                     date: i.date(),
                     account_id: i.account().map(|a| *a.as_uuid()),
                     recorded_at: i.recorded_at(),
+                    kind: match i.kind() {
+                        IncomeKind::Salary => IncomeKindRecord::Salary,
+                        IncomeKind::Bonus => IncomeKindRecord::Bonus,
+                        IncomeKind::Refund => IncomeKindRecord::Refund,
+                        IncomeKind::Other => IncomeKindRecord::Other,
+                    },
+                    period: i.period().map(|m| m.to_string()),
                 })
                 .collect(),
             charges: data
@@ -607,6 +630,13 @@ impl FullDataset {
             .one_off_incomes
             .into_iter()
             .map(|r| {
+                let kind = match r.kind {
+                    IncomeKindRecord::Salary => IncomeKind::Salary,
+                    IncomeKindRecord::Bonus => IncomeKind::Bonus,
+                    IncomeKindRecord::Refund => IncomeKind::Refund,
+                    IncomeKindRecord::Other => IncomeKind::Other,
+                };
+                let period = r.period.as_deref().map(str::parse::<Month>).transpose()?;
                 OneOffIncome::new(
                     IncomeId::from_uuid(r.id),
                     Label::new(&r.label)?,
@@ -617,6 +647,7 @@ impl FullDataset {
                     income
                         .linked_to(r.account_id.map(AccountId::from_uuid))
                         .recorded(r.recorded_at)
+                        .with_kind(kind, period)
                 })
             })
             .collect::<Result<Vec<_>, DomainError>>()

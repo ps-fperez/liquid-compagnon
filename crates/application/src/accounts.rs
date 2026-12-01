@@ -6,7 +6,9 @@ use lc_domain::account::{
     Account, AccountKind, AccountType, AssetRef, NavAnchor, PeiFund, Position, QuoteSource,
     ScenarioRates,
 };
-use lc_domain::{AccountId, Color, Decimal, DomainError, FundId, Label, Money, Rate, defaults};
+use lc_domain::{
+    AccountId, Color, Decimal, DomainError, FundId, Label, Money, Month, NaiveDate, Rate, defaults,
+};
 
 use lc_domain::valuation::{AccountValuation, value_account};
 
@@ -30,6 +32,14 @@ fn tracked_assets_of_all(accounts: &[Account]) -> Vec<AssetRef> {
         account.unarchive();
     }
     tracked_assets(&unarchived)
+}
+
+/// Charge fixe à venir ce mois-ci sur un compte courant (indicative : le solde ne bouge pas).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpcomingCharge {
+    pub label: Label,
+    pub amount: Money,
+    pub date: NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -186,6 +196,29 @@ impl AccountUseCases {
             AccountType::Checking => account.update_checking_balance(balance, today, now),
             _ => account.update_savings_balance(balance, today, now),
         })
+    }
+
+    /// Charges fixes prélevées sur ce compte courant encore à venir ce mois-ci (spec
+    /// indicative-charges), par date.
+    pub fn upcoming_charges(&self, id: AccountId) -> AppResult<Vec<UpcomingCharge>> {
+        let today = self.clock.today();
+        let month = Month::of(today);
+        let mut upcoming: Vec<UpcomingCharge> = self
+            .budget
+            .charges()?
+            .iter()
+            .filter(|charge| charge.debit().is_some_and(|debit| debit.account == id))
+            .filter_map(|charge| {
+                let date = charge.due_date_in(month)?;
+                (date > today).then(|| UpcomingCharge {
+                    label: charge.label().clone(),
+                    amount: charge.amount(),
+                    date,
+                })
+            })
+            .collect();
+        upcoming.sort_by_key(|charge| charge.date);
+        Ok(upcoming)
     }
 
     pub fn set_savings_terms(

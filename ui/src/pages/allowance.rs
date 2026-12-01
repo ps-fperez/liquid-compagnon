@@ -46,9 +46,9 @@ pub fn AllowanceCard(summary: BudgetSummaryDto) -> impl IntoView {
                 <h2 class=SECTION_TITLE>"Reste à dépenser"</h2>
                 <EmptyState
                     title="Combien pouvez-vous encore dépenser ?"
-                    body="Renseignez votre salaire : l'application en déduit vos charges, votre épargne programmée et vos dépenses du mois."
-                    action="Renseigner mon salaire"
-                    href="/budget"
+                    body="Saisissez votre salaire du mois : l'application en déduit vos charges, votre épargne programmée et vos sorties."
+                    action="Saisir mon salaire"
+                    href="/budget?saisie=entree&type=salaire"
                 />
             </section>
         }

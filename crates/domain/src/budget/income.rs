@@ -36,7 +36,19 @@ impl SalaryEntry {
     }
 }
 
-/// Revenu exceptionnel (prime, remboursement…) compté uniquement dans le mois de sa date.
+/// Type d'une entrée d'argent sur un compte courant.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum IncomeKind {
+    /// Salaire, attribué à un mois (pas forcément celui de son versement).
+    Salary,
+    Bonus,
+    Refund,
+    #[default]
+    Other,
+}
+
+/// Entrée d'argent (salaire, prime, remboursement…), comptée dans son mois d'attribution ou, à
+/// défaut, dans le mois de sa date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OneOffIncome {
     id: IncomeId,
@@ -47,6 +59,9 @@ pub struct OneOffIncome {
     account: Option<AccountId>,
     /// Instant de la saisie (absent pour les revenus antérieurs à son introduction).
     recorded_at: Option<DateTime<Utc>>,
+    kind: IncomeKind,
+    /// Mois budgétaire auquel l'entrée est attribuée (toujours présent pour un salaire).
+    period: Option<Month>,
 }
 
 impl OneOffIncome {
@@ -63,7 +78,36 @@ impl OneOffIncome {
             date,
             account: None,
             recorded_at: None,
+            kind: IncomeKind::Other,
+            period: None,
         })
+    }
+
+    /// Type de l'entrée et mois d'attribution ; un salaire sans mois est attribué au mois de sa date.
+    pub fn with_kind(mut self, kind: IncomeKind, period: Option<Month>) -> Self {
+        self.kind = kind;
+        self.period = match (kind, period) {
+            (IncomeKind::Salary, None) => Some(Month::of(self.date)),
+            (_, period) => period,
+        };
+        self
+    }
+
+    pub fn kind(&self) -> IncomeKind {
+        self.kind
+    }
+
+    pub fn period(&self) -> Option<Month> {
+        self.period
+    }
+
+    /// Mois où l'entrée compte dans le budget : son mois d'attribution, sinon celui de sa date.
+    pub fn budget_month(&self) -> Month {
+        self.period.unwrap_or_else(|| self.month())
+    }
+
+    pub fn is_salary(&self) -> bool {
+        self.kind == IncomeKind::Salary
     }
 
     /// Rattache le revenu à un compte courant (ou à aucun compte).
@@ -143,6 +187,30 @@ mod tests {
         )
         .unwrap();
         assert_eq!(bonus.month(), Month::new(2026, 12).unwrap());
+    }
+
+    // Spec checking-register : « Salaire d'octobre versé le 29 septembre »
+    #[test]
+    fn salary_counts_in_its_attributed_month() {
+        let salary = OneOffIncome::new(
+            IncomeId::generate(),
+            Label::new("Salaire").unwrap(),
+            Money::new(dec!(3412.50)),
+            NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
+        )
+        .unwrap()
+        .with_kind(IncomeKind::Salary, Some(Month::new(2026, 10).unwrap()));
+        assert_eq!(salary.month(), Month::new(2026, 9).unwrap());
+        assert_eq!(salary.budget_month(), Month::new(2026, 10).unwrap());
+        let unattributed = OneOffIncome::new(
+            IncomeId::generate(),
+            Label::new("Salaire").unwrap(),
+            Money::new(dec!(10)),
+            NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
+        )
+        .unwrap()
+        .with_kind(IncomeKind::Salary, None);
+        assert_eq!(unattributed.period(), Some(Month::new(2026, 9).unwrap()));
     }
 
     #[test]

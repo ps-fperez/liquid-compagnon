@@ -174,8 +174,32 @@ impl<'a> BudgetCalculator<'a> {
             .sum()
     }
 
-    /// Salaire applicable : celui dont la date d'effet est la plus récente sans dépasser `month`.
+    /// Salaire saisi pour `month` : somme des entrées Salaire attribuées à ce mois, s'il y en a.
+    pub fn actual_salary_for(&self, month: Month) -> Option<Money> {
+        let mut salaries = self
+            .one_off_incomes
+            .iter()
+            .filter(|income| income.is_salary() && income.budget_month() == month)
+            .peekable();
+        salaries.peek()?;
+        Some(salaries.map(OneOffIncome::amount).sum())
+    }
+
+    /// Salaire du mois (spec checking-register, D2) : le salaire saisi ; sinon celui du dernier mois
+    /// saisi avant (estimation) ; sinon le salaire paramétré d'avant la v0.4.
     pub fn salary_for(&self, month: Month) -> Money {
+        if let Some(actual) = self.actual_salary_for(month) {
+            return actual;
+        }
+        let latest = self
+            .one_off_incomes
+            .iter()
+            .filter(|income| income.is_salary() && income.budget_month() < month)
+            .map(OneOffIncome::budget_month)
+            .max();
+        if let Some(latest) = latest {
+            return self.actual_salary_for(latest).unwrap_or_default();
+        }
         self.salaries
             .iter()
             .filter(|salary| salary.effective_from() <= month)
@@ -183,14 +207,19 @@ impl<'a> BudgetCalculator<'a> {
             .map_or(Money::ZERO, SalaryEntry::net_amount)
     }
 
+    /// Vrai si le salaire du mois est une estimation (aucune entrée Salaire pour ce mois).
+    pub fn salary_is_estimated(&self, month: Month) -> bool {
+        self.actual_salary_for(month).is_none() && self.salary_for(month).is_positive()
+    }
+
+    /// Entrées du mois hors salaire (primes, remboursements…), selon leur mois budgétaire.
     pub fn one_off_incomes_for(&self, month: Month) -> Money {
         self.one_off_incomes
             .iter()
-            .filter(|income| income.month() == month)
+            .filter(|income| !income.is_salary() && income.budget_month() == month)
             .map(OneOffIncome::amount)
             .sum()
     }
-
     /// Revenu total du mois : salaire applicable + revenus ponctuels du mois.
     pub fn total_income_for(&self, month: Month) -> Money {
         self.salary_for(month) + self.one_off_incomes_for(month)
@@ -603,5 +632,36 @@ mod tests {
             Money::new(dec!(1094)),
             "3 340 − 1 560 − 686 : l'épargne depuis le compte non suivi n'est pas un revenu"
         );
+    }
+
+    // Spec checking-register : « Mois sans salaire saisi »
+    #[test]
+    fn salary_comes_from_entries_then_estimate_then_legacy() {
+        use super::super::IncomeKind;
+        use crate::{IncomeId, Label};
+        let entry = |amount: i64, period: Month| {
+            OneOffIncome::new(
+                IncomeId::generate(),
+                Label::new("Salaire").unwrap(),
+                eur(amount),
+                period.first_day(),
+            )
+            .unwrap()
+            .with_kind(IncomeKind::Salary, Some(period))
+        };
+        let legacy = [salary(2026, 1, 3000)];
+        let incomes = [entry(3340, month(2026, 10)), entry(50, month(2026, 10))];
+        let budget = BudgetCalculator::new(&legacy, &incomes, &[], &[]);
+        assert_eq!(
+            budget.salary_for(month(2026, 9)),
+            eur(3000),
+            "salaire paramétré"
+        );
+        assert!(budget.salary_is_estimated(month(2026, 9)));
+        assert_eq!(budget.salary_for(month(2026, 10)), eur(3390));
+        assert!(!budget.salary_is_estimated(month(2026, 10)));
+        assert_eq!(budget.salary_for(month(2026, 11)), eur(3390), "estimation");
+        assert!(budget.salary_is_estimated(month(2026, 11)));
+        assert_eq!(budget.one_off_incomes_for(month(2026, 10)), Money::ZERO);
     }
 }

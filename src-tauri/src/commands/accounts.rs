@@ -41,11 +41,20 @@ pub async fn get_account(state: AppState<'_>, input: IdInput) -> CommandResult<A
         .valued_account(account_id)
         .await
         .map_err(app_error)?;
-    Ok(mapping::account_dto(
-        &account,
-        &valuation,
-        &names(&services)?,
-    ))
+    let mut dto = mapping::account_dto(&account, &valuation, &names(&services)?);
+    if let AccountDetailsDto::Checking {
+        upcoming_charges, ..
+    } = &mut dto.details
+    {
+        *upcoming_charges = services
+            .accounts
+            .upcoming_charges(account_id)
+            .map_err(app_error)?
+            .iter()
+            .map(mapping::upcoming_charge_dto)
+            .collect();
+    }
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -59,6 +68,13 @@ pub async fn create_account(state: AppState<'_>, input: NewAccountInput) -> Comm
                 color: input.color,
             })
             .map_err(app_error)?;
+        // Solde actuel saisi à la création : il devient la référence du compte.
+        if let Some(balance) = input.initial_balance {
+            services
+                .accounts
+                .update_balance(account_id, Money::new(balance))
+                .map_err(app_error)?;
+        }
         Ok(account_id.to_string())
     })
     .await

@@ -11,7 +11,6 @@ use lc_application::goals::GoalUseCases;
 use lc_application::ports::{Clock, PriceProvider};
 use lc_application::pricing::PricingService;
 use lc_application::projection::ProjectionUseCases;
-use lc_application::review::ReviewUseCases;
 use lc_application::security::SecurityUseCases;
 use lc_application::transfers::TransferUseCases;
 use lc_application::updates::UpdateService;
@@ -38,7 +37,6 @@ pub struct Services {
     pub dashboard: DashboardUseCases,
     pub projection: ProjectionUseCases,
     pub goals: GoalUseCases,
-    pub reviews: ReviewUseCases,
     pub backup: BackupUseCases,
     pub updates: Updates,
 }
@@ -126,14 +124,6 @@ impl Services {
                 budget.clone(),
                 transfers.clone(),
                 pricing,
-                clock.clone(),
-            ),
-            reviews: ReviewUseCases::new(
-                planning.clone(),
-                accounts.clone(),
-                budget.clone(),
-                transfers.clone(),
-                snapshots.clone(),
                 clock.clone(),
             ),
             backup: BackupUseCases::new(

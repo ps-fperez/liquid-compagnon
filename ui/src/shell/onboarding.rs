@@ -48,7 +48,7 @@ const STEPS: [Step; 5] = [
     Step {
         icon: IconName::Plus,
         title: "La saisie rapide",
-        body: "Le bouton + en bas de l'écran : une dépense en trois gestes (montant, catégorie, c'est enregistré), un revenu ponctuel ou un nouveau solde.",
+        body: "Le bouton + en bas de l'écran : une sortie en trois gestes (montant, catégorie, c'est enregistré), une entrée (salaire, prime…), un virement ou un nouveau solde.",
     },
     Step {
         icon: IconName::Projection,

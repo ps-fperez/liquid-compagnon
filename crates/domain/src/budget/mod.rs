@@ -13,4 +13,4 @@ pub use calculator::BudgetCalculator;
 pub use category::Category;
 pub use charge::{Debit, Periodicity, RecurringCharge};
 pub use expense::Expense;
-pub use income::{OneOffIncome, SalaryEntry};
+pub use income::{IncomeKind, OneOffIncome, SalaryEntry};

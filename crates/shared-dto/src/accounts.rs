@@ -69,7 +69,17 @@ pub enum AccountDetailsDto {
         reference_on: NaiveDate,
         /// Mouvements comptés depuis la référence, du plus récent au plus ancien.
         movements: Vec<MovementDto>,
+        /// Charges fixes à venir ce mois-ci (indicatives : le solde ne bouge pas).
+        #[serde(default)]
+        upcoming_charges: Vec<UpcomingChargeDto>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpcomingChargeDto {
+    pub label: String,
+    pub amount: Decimal,
+    pub date: NaiveDate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +139,9 @@ pub struct NewAccountInput {
     pub account_type: AccountTypeDto,
     /// `#RRGGBB` ; couleur par défaut du type si absente.
     pub color: Option<String>,
+    /// Solde actuel saisi à la création (compte courant, livret).
+    #[serde(default)]
+    pub initial_balance: Option<Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
